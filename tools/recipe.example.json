@@ -1,0 +1,25 @@
+{
+  "title": "Air fryer honey garlic chicken thighs",
+  "status": "ready",
+  "source": { "url": "https://www.youtube.com/watch?v=EXAMPLE", "platform": "youtube", "creator": "Example Kitchen" },
+  "methods": { "airfryer": true },
+  "protein": "chicken",
+  "servings": 4,
+  "cheat": { "airfryer": { "temp": "400°F", "time": "18 min", "note": "flip at 9", "order": 0 } },
+  "ingredients": {
+    "i1": { "qty": 2, "unit": "lb", "name": "boneless skinless chicken thighs", "order": 1, "fresh": true },
+    "i2": { "qty": 3, "unit": "tbsp", "name": "honey", "order": 2, "fresh": false },
+    "i3": { "qty": 3, "unit": "tbsp", "name": "low-sodium soy sauce", "order": 3, "fresh": false },
+    "i4": { "qty": 4, "unit": "clove", "name": "garlic, minced", "order": 4, "fresh": true },
+    "i5": { "qty": 1, "unit": "tsp", "name": "smoked paprika", "order": 5, "fresh": false },
+    "i6": { "qty": 2, "unit": "", "name": "green onions, sliced", "order": 6, "fresh": true }
+  },
+  "steps": {
+    "s1": { "text": "Pat the chicken dry and toss with paprika and a pinch of salt.", "order": 1 },
+    "s2": { "text": "Air fry at 400°F for 9 minutes, flip, then 9 more until 165°F inside.", "order": 2 },
+    "s3": { "text": "Meanwhile simmer honey, soy sauce and garlic 2–3 minutes until glossy.", "order": 3 },
+    "s4": { "text": "Toss the chicken in the glaze, top with green onions, portion into 4 containers.", "order": 4 }
+  },
+  "notes": "Example recipe for the add-recipe tool. Not real data.",
+  "addedBy": "claude"
+}

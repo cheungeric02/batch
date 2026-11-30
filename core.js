@@ -235,9 +235,85 @@
     return { now: sortLines(lines.now), mid: sortLines(lines.mid), manual, hasSplit };
   }
 
+  /* ---------- browsing ---------- */
+
+  /** Cooks for a recipe, newest first (date desc, then createdAt desc). */
+  function cookList(state, recipeId) {
+    const m = (state && state.cooks && state.cooks[recipeId]) || {};
+    return Object.keys(m).map((id) => Object.assign({ id }, m[id]))
+      .sort((a, b) => (str(b.date) > str(a.date) ? 1 : str(b.date) < str(a.date) ? -1 : 0) || num(b.createdAt, 0) - num(a.createdAt, 0));
+  }
+
+  function recipeStats(state, recipeId) {
+    const cooks = cookList(state, recipeId);
+    const latest = {};
+    cooks.forEach((c) => {
+      const ratings = c.ratings || {};
+      Object.keys(ratings).forEach((p) => {
+        if (!latest[p]) latest[p] = { score: ratings[p].score, comment: str(ratings[p].comment), date: str(c.date) };
+      });
+    });
+    return { cookCount: cooks.length, lastCooked: cooks.length ? str(cooks[0].date) || null : null, latest };
+  }
+
+  function cheatLines(recipe) {
+    const r = recipe || {};
+    const methods = r.methods || {};
+    const cheat = r.cheat || {};
+    const idx = (m) => { const i = METHODS.findIndex((x) => x.id === m); return i < 0 ? 99 : i; };
+    return Object.keys(methods).filter((m) => methods[m])
+      .sort((a, b) => num(cheat[a] && cheat[a].order, idx(a)) - num(cheat[b] && cheat[b].order, idx(b)) || idx(a) - idx(b))
+      .map((m) => {
+        const c = cheat[m] || {};
+        const meta = METHODS.find((x) => x.id === m);
+        return { method: m, label: meta ? meta.label : m, temp: str(c.temp), time: str(c.time), note: str(c.note) };
+      });
+  }
+
+  const withIds = (map) => Object.keys(map || {}).map((id) => Object.assign({ id }, map[id]));
+
+  function filterRecipes(state, f) {
+    f = f || {};
+    const ms = f.methods || [];
+    const ps = f.proteins || [];
+    const q = str(f.q).trim().toLowerCase();
+    return withIds(state && state.recipes)
+      .filter((r) => r.status === 'ready')
+      .filter((r) => !ms.length || ms.some((m) => r.methods && r.methods[m]))
+      .filter((r) => !ps.length || ps.indexOf(r.protein) >= 0)
+      .filter((r) => !q || str(r.title).toLowerCase().indexOf(q) >= 0)
+      .sort((a, b) => num(b.updatedAt, 0) - num(a.updatedAt, 0) || (a.id < b.id ? -1 : 1));
+  }
+
+  function toTryList(state) {
+    const all = withIds(state && state.recipes);
+    const filled = {};
+    all.forEach((r) => { if (r.fromStub) filled[r.fromStub] = true; });
+    return all.filter((r) => r.status === 'totry' && !filled[r.id])
+      .sort((a, b) => num(b.createdAt, 0) - num(a.createdAt, 0) || (a.id < b.id ? -1 : 1));
+  }
+
+  /** Human-readable problems with a full recipe (raw or normalized). Empty array = OK. */
+  function validateRecipe(r) {
+    const errs = [];
+    r = isObj(r) ? r : {};
+    if (!str(r.title).trim()) errs.push('Missing title');
+    const methods = asMap(r.methods);
+    if (!Object.keys(methods).some((m) => methods[m] && METHODS.some((x) => x.id === m))) errs.push('Pick at least one method (air fryer, sous vide, other)');
+    if (!PROTEINS.some((p) => p.id === r.protein)) errs.push('Protein must be one of: ' + PROTEINS.map((p) => p.id).join(', '));
+    const ings = asMap(r.ingredients);
+    if (!Object.keys(ings).some((k) => isObj(ings[k]) && str(ings[k].name).trim())) errs.push('Add at least one ingredient');
+    const steps = asMap(r.steps);
+    if (!Object.keys(steps).some((k) => str(isObj(steps[k]) ? steps[k].text : steps[k]).trim())) errs.push('Add at least one step');
+    const sv = Number(r.servings);
+    if (!(Number.isFinite(sv) && sv > 0)) errs.push('Servings must be a positive number');
+    return errs;
+  }
+
   const api = {
     PEOPLE, METHODS, PROTEINS, normalizeState, orderedList, clampScore, asMap,
     scaleFactor, formatQty, normUnit, ingKey, fbKey, buildShopList,
+    cookList, recipeStats, cheatLines, filterRecipes, toTryList, validateRecipe,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.BatchCore = api;
