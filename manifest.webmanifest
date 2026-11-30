@@ -1,0 +1,13 @@
+{
+  "name": "Batch",
+  "short_name": "Batch",
+  "description": "Shared meal-prep cookbook",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f3ea",
+  "theme_color": "#f6f3ea",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
