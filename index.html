@@ -260,6 +260,30 @@ textarea.input{resize:vertical;min-height:88px}
 .sline .iconbtn{margin:-6px -4px -6px 0}
 .addrow{display:flex;gap:8px;margin-top:10px}
 .addrow .input{flex:1}
+
+/* to try */
+.tt{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.tt form{display:flex;flex-direction:column;gap:10px}
+.tt .addrow{margin:0}
+.tcard{display:flex;flex-direction:column;gap:8px}
+.tcard h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+.tcard .u{font-size:13px;color:var(--on-surface-v);overflow-wrap:anywhere}
+.tcard .ra{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ptag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--surface-2,var(--surface-1));border:1px solid var(--outline-v);color:var(--on-surface-v);margin-right:6px}
+/* settings + patch notes */
+.st{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.st .line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.st .line .grow{flex:1;min-width:160px}
+.st .build{font-size:12.5px;color:var(--on-surface-v);text-align:center;margin:4px 0 0}
+.pn-list{display:flex;flex-direction:column;gap:12px}
+.pn-entry{border:1px solid var(--outline-v);border-radius:14px;padding:12px 14px}
+.pn-entry.current{border-color:var(--primary)}
+.pn-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pn-v{font-weight:800;color:var(--primary)}
+.pn-title{font-weight:700;flex:1}
+.pn-badge{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--primary);color:var(--on-primary)}
+.pn-date{font-size:12.5px;color:var(--on-surface-v)}
+.pn-notes{margin:8px 0 0;padding-left:20px;font-size:14px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -323,9 +347,10 @@ function toast(msg) {
 let state = C.normalizeState(null);
 let store = null;
 let status = 'connecting';
+const HAD_PRIOR_DATA = !!(lsGet('batch_me') || lsGet('batch_theme') || lsGet('batch_cache') || lsGet('batch_lastSeenVer'));
 let me = lsGet('batch_me');
 if (!person(me)) me = null;
-const ui = { filters: { methods: [], proteins: [], q: '' }, portions: {}, draft: null };
+const ui = { filters: { methods: [], proteins: [], q: '' }, portions: {}, draft: null, share: null };
 const handlers = {};
 
 /* ---------- data source (?db=off → demo data, ?db=zz-test-x → throwaway path) ---------- */
@@ -347,7 +372,8 @@ async function boot() {
     toast('Could not reach the shared data — showing what this device last saw.');
   }
   render();
-  if (!me) whoSheet();
+  if (!me) { if (!HAD_PRIOR_DATA) markSeen(); whoSheet(); }
+  else maybeShowWhatsNew();
 }
 
 /** Run a store write; refuses until the person is chosen and the first live snapshot is in. */
@@ -827,12 +853,158 @@ document.addEventListener('keydown', (e) => {
   if (li && e.target === li) { e.preventDefault(); handlers[li.dataset.act](li, e); }
 });
 
+/* ---------- to try (#/totry) ---------- */
+const shortDate = (ms) => { const d = new Date(ms || Date.now()); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+function viewToTry() {
+  const list = C.toTryList(state);
+  const sh = ui.share || {};
+  let h = '<div class="tt"><div class="panel"><h2>Save a link to try</h2>' +
+    '<p class="help" style="margin-top:0">Paste a YouTube, Instagram or Facebook link. Later, send it to Claude in chat to have it written up — or write it up yourself.</p>' +
+    '<form id="ttform" onsubmit="return false"><input class="input" id="turl" type="url" inputmode="url" placeholder="https://…" autocomplete="off" value="' + esc(sh.url || '') + '">' +
+    '<div class="addrow"><input class="input" id="tnote" placeholder="Note (optional), e.g. Crispy chicken thighs" maxlength="120" autocomplete="off" value="' + esc(sh.note || '') + '">' +
+    '<button class="btn filled" data-act="tadd">' + ic('plus') + 'Save</button></div></form></div>';
+  if (!list.length) {
+    h += '<div class="empty" style="padding:24px 16px"><div class="big">🔖</div><p>No links waiting. Saved links show up here until someone writes them up.</p></div>';
+  } else {
+    h += list.map((r) => {
+      const url = safeUrl(r.source.url);
+      const who = r.addedBy && person(r.addedBy) ? plabel(r.addedBy) : r.addedBy === 'claude' ? 'Claude' : '';
+      return '<div class="panel tcard"><h3>' + esc(r.title || 'Saved link') + '</h3>' +
+        '<div class="u">' + (r.source.platform ? '<span class="ptag">' + esc(PLATFORM[r.source.platform] === 'the web' ? 'Web' : PLATFORM[r.source.platform] || r.source.platform) + '</span>' : '') +
+          esc(shortDate(r.createdAt)) + (who ? ' · saved by ' + esc(who) : '') + '</div>' +
+        (r.notes ? '<div class="u">' + esc(r.notes) + '</div>' : '') +
+        '<div class="ra">' + (url ? '<a class="btn tonal sm" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + ic('ext') + 'Open</a>' : '') +
+        '<button class="btn outline sm" data-act="twrite" data-id="' + esc(r.id) + '">' + ic('edit') + 'Write it up myself</button><span class="spacer" style="flex:1"></span>' +
+        '<button class="iconbtn sm" data-act="tdel" data-id="' + esc(r.id) + '" aria-label="Delete this link">' + ic('trash') + '</button></div></div>';
+    }).join('');
+  }
+  return h + '</div>';
+}
+/** First http(s) URL inside a blob of shared text. */
+function firstUrl(...parts) {
+  for (const t of parts) {
+    const m = /https?:\/\/[^\s<>"']+/i.exec(t || '');
+    if (m) return m[0].replace(/[).,;!?]+$/, '');
+  }
+  return '';
+}
+/** Android share sheet → ./?title=&text=&url= : prefill To try, then tidy the address bar. */
+function takeShare() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('url') && !q.has('text') && !q.has('title')) return;
+  const url = firstUrl(q.get('url'), q.get('text'), q.get('title'));
+  let note = (q.get('title') || '').trim();
+  if (!note || note === url) note = (q.get('text') || '').replace(url, '').trim();
+  ui.share = { url, note: note.slice(0, 120) };
+  const keep = new URLSearchParams();
+  if (q.get('db')) keep.set('db', q.get('db'));
+  history.replaceState(null, '', location.pathname + (keep.toString() ? '?' + keep : '') + '#/totry');
+}
+Object.assign(handlers, {
+  tadd() {
+    const url = safeUrl(($('#turl').value || '').trim());
+    const note = ($('#tnote').value || '').trim();
+    if (!url) { toast('Paste a link that starts with http:// or https://'); $('#turl').focus(); return; }
+    const platform = C.detectPlatform(url);
+    const title = note || (platform === 'web' ? 'Recipe link' : PLATFORM[platform] + ' recipe') + ' · ' + shortDate();
+    write(() => store.addRecipe({ title, status: 'totry', source: { url, platform, creator: '' }, addedBy: me }).then(() => true)).then((ok) => {
+      if (!ok) return;
+      ui.share = null;
+      render();
+      toast('Saved to To try');
+    });
+  },
+  twrite(b) {
+    const r = state.recipes[b.dataset.id];
+    if (!r) return;
+    ui.draft = Object.assign(C.recipeToDraft(null), { id: 'new', tried: false, dirty: false, fromStub: b.dataset.id, url: r.source.url || '' });
+    go('#/edit/new');
+  },
+  tdel(b) {
+    const r = state.recipes[b.dataset.id];
+    if (!r) return;
+    confirmSheet('Delete this link?', esc(r.title || 'This saved link') + ' leaves To try for both of you.', 'Delete',
+      () => write(() => store.removeRecipe(b.dataset.id).then(() => true)).then((ok) => { if (ok) toast('Link deleted'); }));
+  },
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'turl' || e.target.id === 'tnote') ui.share = { url: $('#turl').value, note: $('#tnote').value };
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.target.id === 'turl' || e.target.id === 'tnote')) { e.preventDefault(); handlers.tadd(); }
+});
+
+/* ---------- patch notes ----------
+   • APP_VERSION = build number; MUST equal the sw.js cache number (batch-v<N>).
+   • ver = display version people see. New feature → new minor; small fixes fold into the
+     top entry (add bullets, set its v to the new build). Top entry's v === APP_VERSION.
+   What's New pops up only when the display version changes; a fresh install records silently. */
+const APP_VERSION = 1;
+const PATCH_NOTES = [
+  { v: 1, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
+    'A shared meal-prep cookbook for the two of you: recipes as a cheat sheet — method, temperature and time at a glance — plus full ingredients and steps.',
+    'Log every cook with what you changed, and score it 1–10 with a comment. Eric’s and Vanessa’s scores are kept separately.',
+    'Filter by air fryer, sous vide or other, and by protein, or search by name.',
+    'Pick up to 2 lunch recipes for the week, set the portions, and split a week into two cooks if you like.',
+    'The shopping list builds itself from the week’s picks — scaled, merged, with fresh items split into Now and Mid-week. Add extras by hand.',
+    'Save links under To try (or share them straight from YouTube, Instagram or Facebook on Android), then send them to Claude to write up.' ] },
+];
+const APP_DISPLAY = PATCH_NOTES[0].ver;
+function verOfBuild(b) { for (let i = PATCH_NOTES.length - 1; i >= 0; i--) { if (PATCH_NOTES[i].v >= b) return PATCH_NOTES[i].ver; } return APP_DISPLAY; }
+const LAST_SEEN_KEY = 'batch_lastSeenVer';
+function patchEntryHTML(e, isCurrent) {
+  const bullets = (e.notes || []).map((n) => '<li>' + esc(n) + '</li>').join('');
+  return '<div class="pn-entry' + (isCurrent ? ' current' : '') + '"><div class="pn-head"><span class="pn-v">' + esc(e.ver) + '</span>' +
+    '<span class="pn-title">' + esc(e.title) + '</span>' + (isCurrent ? '<span class="pn-badge">Current</span>' : '') +
+    '<span class="pn-date">' + esc(e.date) + '</span></div>' + (bullets ? '<ul class="pn-notes">' + bullets + '</ul>' : '') + '</div>';
+}
+const patchNotesListHTML = () => PATCH_NOTES.map((e) => patchEntryHTML(e, e.v === APP_VERSION)).join('');
+function markSeen() { try { localStorage.setItem(LAST_SEEN_KEY, String(APP_VERSION)); } catch (e) {} }
+let whatsNewChecked = false;
+function maybeShowWhatsNew() {
+  if (whatsNewChecked) return;
+  whatsNewChecked = true;
+  let last = null;
+  try { const raw = localStorage.getItem(LAST_SEEN_KEY); if (raw != null) last = parseFloat(raw); } catch (e) { return; }
+  if (last != null && !isFinite(last)) last = null;
+  if (last == null && !HAD_PRIOR_DATA) { markSeen(); return; }
+  if (last != null && last >= APP_VERSION) return;
+  const lastVer = last == null ? null : verOfBuild(last);
+  const entries = last == null ? PATCH_NOTES.slice(0, 1) : PATCH_NOTES.filter((e) => e.v > last && e.ver !== lastVer);
+  markSeen();
+  if (!entries.length) return;
+  openSheet('<h2>✨ What’s New</h2><p class="muted" style="margin:0 0 14px">Here’s what changed since you were last here.</p>' +
+    '<div class="pn-list">' + entries.map((e) => patchEntryHTML(e, e.v === APP_VERSION)).join('') + '</div>' +
+    '<div class="actions"><button class="btn filled" data-sact="ok" style="width:100%">Got it</button></div>', (act) => { if (act === 'ok') closeSheet(); });
+}
+
+/* ---------- settings (#/settings) ---------- */
+function viewSettings() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const where = dbParam === 'off' ? 'Demo copy — nothing is saved' : dbParam ? 'Test data at batch/' + dbParam : 'Shared with Eric and Vanessa';
+  const sync = status === 'live' ? 'Synced — changes show up on both phones right away' : status === 'offline' ? 'Offline — showing what this device last saw' : 'Connecting…';
+  return '<div class="st"><div class="panel"><h2>You</h2><div class="line"><span class="grow">On this device you are <b>' + esc(me ? plabel(me) : 'not set') + '</b>.</span>' +
+      '<button class="btn tonal sm" data-act="who">Change</button></div></div>' +
+    '<div class="panel"><h2>Look</h2><div class="line"><span class="grow">' + (dark ? 'Dark' : 'Light') + ' theme</span>' +
+      '<button class="btn tonal sm" data-act="theme">' + ic(dark ? 'sun' : 'moon') + 'Switch to ' + (dark ? 'light' : 'dark') + '</button></div></div>' +
+    '<div class="panel"><h2>Sync</h2><div class="line"><span class="dot ' + status + '"></span><span class="grow">' + esc(sync) + '</span></div>' +
+      '<p class="help" style="margin:8px 0 0">' + esc(where) + '.</p></div>' +
+    '<div class="panel"><h2>Patch Notes</h2><div class="pn-list">' + patchNotesListHTML() + '</div></div>' +
+    '<p class="build">Batch ' + esc(APP_DISPLAY) + ' · build ' + APP_VERSION + '</p></div>';
+}
+
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e)));
+}
+
 const VIEWS = {
   recipes: viewRecipes,
   recipe: viewRecipe,
   edit: viewEdit,
   week: viewWeek,
   shop: viewShop,
+  totry: viewToTry,
+  settings: viewSettings,
 };
 
 function render() {
@@ -912,6 +1084,7 @@ function syncThemeColor() {
 }
 
 syncThemeColor();
+takeShare();
 render();
 boot();
 </script>
