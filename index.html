@@ -235,6 +235,31 @@ textarea.input{resize:vertical;min-height:88px}
 #toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--on-surface);color:var(--surface);padding:12px 20px;border-radius:var(--r-sm);font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:80;max-width:90vw}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media (min-width:960px){#toast{bottom:32px}}
+
+/* week + shop */
+.wk{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.pickcard{display:flex;flex-direction:column;gap:12px}
+.pickcard h3{margin:0;font-size:18px}
+.pickcard h3 a{color:inherit;text-decoration:none}
+.pickrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pickrow .switch{flex:1;min-width:220px;margin:0}
+.wkfoot{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.shop{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.shop h2{flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.shop h2 small{font-size:13px;font-weight:500;color:var(--on-surface-v)}
+.slist{list-style:none;margin:0;padding:0}
+.sline{display:flex;align-items:flex-start;gap:12px;padding:10px 4px;border-top:1px solid var(--outline-v);cursor:pointer;user-select:none}
+.sline:first-child{border-top:0}
+.sline .box{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid var(--outline);display:grid;place-items:center;margin-top:1px;color:transparent}
+.sline .box svg{width:16px;height:16px}
+.sline.done .box{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.sline .tx{flex:1;min-width:0}
+.sline .tx b{font-weight:700;margin-right:6px}
+.sline .from{display:block;font-size:12.5px;color:var(--on-surface-v);margin-top:2px}
+.sline.done .tx{text-decoration:line-through;color:var(--on-surface-v);opacity:.75}
+.sline .iconbtn{margin:-6px -4px -6px 0}
+.addrow{display:flex;gap:8px;margin-top:10px}
+.addrow .input{flex:1}
 </style>
 </head>
 <body>
@@ -715,10 +740,99 @@ Object.assign(handlers, {
   },
 });
 
+/* ---------- week (#/week) ---------- */
+function weekPickCards() {
+  return Object.keys(state.week.picks).filter((rid) => state.recipes[rid]).sort().map((rid) => {
+    const r = Object.assign({ id: rid }, state.recipes[rid]);
+    const p = state.week.picks[rid];
+    return '<div class="panel pickcard"><h3><a href="#/recipe/' + encodeURIComponent(rid) + '">' + esc(r.title || 'Untitled') + '</a></h3>' +
+      '<div class="cheat">' + cheatHtml(r) + '</div>' +
+      '<div class="pickrow"><span class="stepper" aria-label="Lunches"><button data-act="wportions" data-rid="' + esc(rid) + '" data-d="-1" aria-label="Fewer lunches">' + ic('minus') + '</button>' +
+        '<span>' + p.portions + '</span><button data-act="wportions" data-rid="' + esc(rid) + '" data-d="1" aria-label="More lunches">' + ic('plus') + '</button></span>' +
+        '<span class="muted">lunch' + (p.portions === 1 ? '' : 'es') + '</span>' +
+        '<label class="switch"><span class="t">Cook in two halves<small>Fresh items bought half now, half mid-week</small></span><input type="checkbox" data-act="wsplit" data-rid="' + esc(rid) + '"' + (p.split ? ' checked' : '') + '></label>' +
+        '<button class="btn text danger sm" data-act="wremove" data-rid="' + esc(rid) + '">' + ic('x') + 'Remove</button></div></div>';
+  }).join('');
+}
+function viewWeek() {
+  const n = Object.keys(state.week.picks).filter((rid) => state.recipes[rid]).length;
+  if (!n) {
+    return '<div class="empty"><div class="big">🗓️</div><p>Nothing picked for this week yet. Open a recipe and tap <b>Add to this week</b> — up to 2 for lunches.</p>' +
+      '<a class="btn filled" href="#/recipes">' + ic('book') + 'Browse recipes</a>' + (Object.keys(state.shop.checked).length ? '<p style="margin-top:20px"><button class="btn text" data-act="newweek">Start a new week</button></p>' : '') + '</div>';
+  }
+  return '<div class="wk"><p class="count" style="margin:0">' + n + ' of 2 lunch recipes this week</p>' + weekPickCards() +
+    '<div class="wkfoot">' + (n < 2 ? '<a class="btn tonal" href="#/recipes">' + ic('plus') + 'Add another</a>' : '') +
+    '<a class="btn filled" href="#/shop">' + ic('cart') + 'Shopping list</a><span class="spacer" style="flex:1"></span>' +
+    '<button class="btn text danger" data-act="newweek">Start a new week</button></div></div>';
+}
+
+/* ---------- shop (#/shop) ---------- */
+function shopLine(l) {
+  const q = [l.qty === null ? '' : C.formatQty(l.qty), l.unit].filter(Boolean).join(' ');
+  return '<li class="sline' + (l.checked ? ' done' : '') + '" data-act="tick" data-key="' + esc(l.key) + '" role="checkbox" aria-checked="' + l.checked + '" tabindex="0">' +
+    '<span class="box">' + ic('check') + '</span><span class="tx">' + (q ? '<b>' + esc(q) + '</b>' : '') + esc(l.name) +
+    '<span class="from">from ' + esc(l.recipes.join(', ')) + '</span></span></li>';
+}
+function viewShop() {
+  const s = C.buildShopList(state);
+  const left = (arr) => arr.filter((l) => !l.checked).length;
+  const sec = (title, sub, arr) => '<div class="panel"><h2>' + title + '<small>' + sub + '</small></h2>' +
+    (arr.length ? '<ul class="slist">' + arr.map(shopLine).join('') + '</ul>' : '<p class="muted" style="margin:0">Nothing here.</p>') + '</div>';
+  let h = '<div class="shop">';
+  if (!s.now.length && !s.mid.length) {
+    h += '<div class="panel"><p class="muted" style="margin:0">No recipes picked for this week. <a href="#/week">Pick up to 2 lunches</a> and their ingredients land here, scaled and merged.</p></div>';
+  } else {
+    h += sec(s.hasSplit ? 'Now' : 'This week', left(s.now) + ' of ' + s.now.length + ' left', s.now);
+    if (s.hasSplit) h += sec('Mid-week', 'fresh items for the second half · ' + left(s.mid) + ' left', s.mid);
+  }
+  h += '<div class="panel"><h2>Extras<small>anything else to grab</small></h2>' +
+    (s.manual.length ? '<ul class="slist">' + s.manual.map((m) => '<li class="sline' + (m.done ? ' done' : '') + '" data-act="mtick" data-id="' + esc(m.id) + '" role="checkbox" aria-checked="' + m.done + '" tabindex="0">' +
+      '<span class="box">' + ic('check') + '</span><span class="tx">' + esc(m.name) + '</span>' +
+      '<button class="iconbtn sm" data-act="mdel" data-id="' + esc(m.id) + '" aria-label="Remove ' + esc(m.name) + '">' + ic('x') + '</button></li>').join('') + '</ul>' : '') +
+    '<div class="addrow"><input class="input" id="manualin" placeholder="Add an item, e.g. paper towel" autocomplete="off" maxlength="120"><button class="btn tonal" data-act="madd">' + ic('plus') + 'Add</button></div></div>';
+  return h + '</div>';
+}
+function setPickFrom(rid, patch) {
+  const cur = state.week.picks[rid];
+  if (!cur) return;
+  write(() => store.setPick(rid, Object.assign({ portions: cur.portions, split: cur.split }, patch)).then(() => true));
+}
+function addManual() {
+  const el = $('#manualin');
+  const name = el ? el.value.trim() : '';
+  if (!name) { if (el) el.focus(); return; }
+  write(() => store.addManual(name).then(() => true)).then((ok) => {
+    if (!ok) return;
+    const e2 = $('#manualin');
+    if (e2) { e2.value = ''; e2.focus(); }
+  });
+}
+Object.assign(handlers, {
+  wportions(b) { const cur = state.week.picks[b.dataset.rid]; if (cur) setPickFrom(b.dataset.rid, { portions: Math.max(1, Math.min(99, cur.portions + Number(b.dataset.d))) }); },
+  wsplit(b) { setPickFrom(b.dataset.rid, { split: b.checked }); },
+  wremove(b) { write(() => store.removePick(b.dataset.rid).then(() => true)).then((ok) => { if (ok) toast('Removed from this week'); }); },
+  newweek() {
+    confirmSheet('Start a new week?', 'This clears this week\'s recipe picks and the ticks on the shopping list. Extras you added stay.', 'Start new week',
+      () => write(() => store.newWeek().then(() => true)).then((ok) => { if (ok) toast('Fresh week — pick your lunches'); }));
+  },
+  tick(b) { const k = b.dataset.key; const on = !(state.shop.checked && state.shop.checked[k]); write(() => store.setChecked(k, on)); },
+  mtick(b) { const m = state.shop.manual[b.dataset.id]; if (m) write(() => store.setManual(b.dataset.id, { done: !m.done })); },
+  mdel(b) { write(() => store.removeManual(b.dataset.id)); },
+  madd() { addManual(); },
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  if (e.target.id === 'manualin') { if (e.key === 'Enter') { e.preventDefault(); addManual(); } return; }
+  const li = e.target.closest && e.target.closest('li.sline[data-act]');
+  if (li && e.target === li) { e.preventDefault(); handlers[li.dataset.act](li, e); }
+});
+
 const VIEWS = {
   recipes: viewRecipes,
   recipe: viewRecipe,
   edit: viewEdit,
+  week: viewWeek,
+  shop: viewShop,
 };
 
 function render() {

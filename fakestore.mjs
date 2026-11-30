@@ -28,7 +28,7 @@ function seedData() {
         title: 'Turkey taco bowls', status: 'ready', protein: 'turkey', servings: 5,
         source: { url: '', platform: '', creator: '' },
         methods: { other: true }, cheat: { other: { temp: 'Medium-high', time: '12 min', note: 'stovetop', order: 0 } },
-        ingredients: ing([[2, 'lb', 'lean ground turkey', true], [2, 'tbsp', 'taco seasoning', false], [1, 'cup', 'salsa', false], [2, 'cup', 'cooked rice', false]]),
+        ingredients: ing([[2, 'lb', 'lean ground turkey', true], [2, 'tbsp', 'taco seasoning', false], [1, 'cup', 'salsa', false], [2, 'cup', 'cooked rice', false], [2, 'clove', 'garlic', true]]),
         steps: steps(['Brown the turkey.', 'Add seasoning and salsa, simmer 5 min.', 'Portion over rice.']),
         notes: '', addedBy: 'vanessa', createdAt: t, updatedAt: t + 1,
       },
