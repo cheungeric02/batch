@@ -310,10 +310,91 @@
     return errs;
   }
 
+  /* ---------- editor ---------- */
+  const GLYPHS = {};
+  FRACS.forEach(([a, b, g]) => { GLYPHS[g] = a / b; });
+  /** Typed quantity → number. Blank → null; '1 1/2', '1½', '0.5' ok; anything else → NaN. */
+  function parseQty(s) {
+    if (typeof s === 'number') return Number.isFinite(s) && s >= 0 ? s : NaN;
+    s = str(s).trim();
+    if (!s) return null;
+    s = s.replace(/([0-9])\s*([½⅓⅔¼¾⅛⅜⅝⅞])/, '$1 $2');
+    let m = s.match(/^(\d+(?:\.\d+)?)$/);
+    if (m) return Number(m[1]);
+    m = s.match(/^(?:(\d+)\s+)?(?:(\d+)\/(\d+)|([½⅓⅔¼¾⅛⅜⅝⅞]))$/);
+    if (!m) return NaN;
+    const whole = m[1] ? Number(m[1]) : 0;
+    if (m[4]) return whole + GLYPHS[m[4]];
+    const den = Number(m[3]);
+    return den ? whole + Number(m[2]) / den : NaN;
+  }
+  function detectPlatform(url) {
+    const u = str(url).trim().toLowerCase();
+    if (!u) return '';
+    if (/(^|\/\/|\.)(youtube\.com|youtu\.be)\b/.test(u)) return 'youtube';
+    if (/(^|\/\/|\.)instagram\.com\b/.test(u)) return 'instagram';
+    if (/(^|\/\/|\.)(facebook\.com|fb\.watch)\b/.test(u)) return 'facebook';
+    if (/(^|\/\/|\.)tiktok\.com\b/.test(u)) return 'tiktok';
+    return 'web';
+  }
+  /** Recipe (normalized) → plain editable form state. null → a blank new-recipe form. */
+  function recipeToDraft(r) {
+    r = isObj(r) ? r : {};
+    const cheat = asMap(r.cheat);
+    const on = asMap(r.methods);
+    const methods = METHODS.map((m, i) => {
+      const c = isObj(cheat[m.id]) ? cheat[m.id] : {};
+      return { id: m.id, on: !!on[m.id], temp: str(c.temp), time: str(c.time), note: str(c.note), _o: on[m.id] ? num(c.order, 0) : 100 + i };
+    }).sort((a, b) => a._o - b._o).map((m) => { delete m._o; return m; });
+    const ings = orderedList(r.ingredients).map((i) => ({ qty: formatQty(i.qty), unit: str(i.unit), name: str(i.name), fresh: !!i.fresh }));
+    const steps = orderedList(r.steps).map((s) => str(s.text));
+    const src = isObj(r.source) ? r.source : {};
+    return {
+      title: str(r.title), url: str(src.url), creator: str(src.creator),
+      protein: str(r.protein), servings: r.servings ? String(r.servings) : '4', methods,
+      ingredients: ings.length ? ings : [{ qty: '', unit: '', name: '', fresh: false }],
+      steps: steps.length ? steps : [''],
+      notes: str(r.notes),
+    };
+  }
+  /** Form state → recipe fields to save, plus every problem that blocks saving. */
+  function draftToRecipe(d) {
+    d = isObj(d) ? d : {};
+    const errors = [];
+    const methods = {};
+    const cheat = {};
+    (Array.isArray(d.methods) ? d.methods : []).filter((m) => m && m.on && METHODS.some((x) => x.id === m.id)).forEach((m, i) => {
+      methods[m.id] = true;
+      cheat[m.id] = { temp: str(m.temp).trim(), time: str(m.time).trim(), note: str(m.note).trim(), order: i };
+    });
+    const ingredients = {};
+    let n = 0;
+    (Array.isArray(d.ingredients) ? d.ingredients : []).forEach((i) => {
+      const name = str(i && i.name).trim();
+      if (!name) return;
+      const q = parseQty(i.qty);
+      if (Number.isNaN(q)) errors.push('Quantity "' + str(i.qty).trim() + '" for ' + name + ' isn\'t a number (try 1, 1.5 or 1 1/2)');
+      ingredients['i' + n] = { qty: Number.isNaN(q) ? null : q, unit: str(i.unit).trim(), name, fresh: !!i.fresh, order: n };
+      n += 1;
+    });
+    const steps = {};
+    (Array.isArray(d.steps) ? d.steps : []).map((s) => str(s).trim()).filter(Boolean).forEach((text, i) => { steps['s' + i] = { text, order: i }; });
+    let url = str(d.url).trim();
+    if (url && !/^https?:\/\//i.test(url)) { errors.push('The source link must start with http:// or https://'); url = ''; }
+    const recipe = {
+      title: str(d.title).trim(), status: 'ready',
+      source: { url, platform: detectPlatform(url), creator: str(d.creator).trim() },
+      methods, cheat, protein: str(d.protein), servings: Number(d.servings),
+      ingredients, steps, notes: str(d.notes).trim(),
+    };
+    return { recipe, errors: validateRecipe(recipe).concat(errors) };
+  }
+
   const api = {
     PEOPLE, METHODS, PROTEINS, normalizeState, orderedList, clampScore, asMap,
     scaleFactor, formatQty, normUnit, ingKey, fbKey, buildShopList,
     cookList, recipeStats, cheatLines, filterRecipes, toTryList, validateRecipe,
+    parseQty, detectPlatform, recipeToDraft, draftToRecipe,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.BatchCore = api;
