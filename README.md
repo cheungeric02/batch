@@ -24,7 +24,15 @@ The pure logic (`core.js`) is covered by Node's built-in test runner.
 
 GitHub Pages serves `main` at https://cheungeric02.github.io/batch/. Push to `main` to deploy.
 
-When something user-visible ships, bump `APP_VERSION` in `index.html` **and** the cache name `batch-v<N>` in `sw.js` to the same number. Add a Patch Notes entry: a new feature gets a new display version; small fixes fold into the top entry.
+Versioning works the same way as Nest. There are two numbers:
+
+- **Build** (`APP_VERSION` in `index.html`) goes up by 1 on **every** push and must equal the cache name `batch-v<N>` in `sw.js`. That's how installed phones pick up the update.
+- **Display version** (`ver`, e.g. `1.1`) is what people see. How much it moves depends on the size of the change:
+  - new feature → next minor (`1.0` → `1.1`)
+  - a new era or big redo → next major (`1.x` → `2.0`)
+  - small fix or follow-up → no new display version; add bullets to the top Patch Notes entry and set its `v` to the new build.
+
+`PATCH_NOTES` is newest-first with one entry per display version, so the top entry's `v` always equals `APP_VERSION`. What's New only pops up when the display version changes.
 
 ## Adding a recipe from a link
 

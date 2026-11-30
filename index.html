@@ -275,15 +275,19 @@ textarea.input{resize:vertical;min-height:88px}
 .st .line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .st .line .grow{flex:1;min-width:160px}
 .st .build{font-size:12.5px;color:var(--on-surface-v);text-align:center;margin:4px 0 0}
-.pn-list{display:flex;flex-direction:column;gap:12px}
-.pn-entry{border:1px solid var(--outline-v);border-radius:14px;padding:12px 14px}
-.pn-entry.current{border-color:var(--primary)}
-.pn-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.pn-v{font-weight:800;color:var(--primary)}
-.pn-title{font-weight:700;flex:1}
-.pn-badge{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--primary);color:var(--on-primary)}
-.pn-date{font-size:12.5px;color:var(--on-surface-v)}
-.pn-notes{margin:8px 0 0;padding-left:20px;font-size:14px;line-height:1.5}
+.pn-list{display:flex;flex-direction:column;gap:10px}
+.pn-list-scroll{max-height:300px;overflow-y:auto;padding-right:2px}
+.pn-entry{border:1px solid var(--outline-v);border-radius:var(--r-md);padding:10px 12px;background:var(--surface-2)}
+.pn-entry.current{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset}
+.pn-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+.pn-v{font-size:.72rem;font-weight:800;padding:2px 8px;border-radius:var(--r-full);background:var(--primary);color:var(--on-primary)}
+.pn-title{font-weight:700}
+.pn-badge{font-size:.66rem;font-weight:700;padding:2px 7px;border-radius:var(--r-full);background:var(--surface-1);color:var(--primary);border:1px solid var(--primary)}
+.pn-date{margin-left:auto;font-size:.74rem;color:var(--on-surface-v)}
+.pn-notes{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.pn-notes li{font-size:.85rem;color:var(--on-surface-v);line-height:1.35}
+.pn-headrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.pn-headrow h2{margin:0}
 </style>
 </head>
 <body>
@@ -934,20 +938,30 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.target.id === 'turl' || e.target.id === 'tnote')) { e.preventDefault(); handlers.tadd(); }
 });
 
-/* ---------- patch notes ----------
-   • APP_VERSION = build number; MUST equal the sw.js cache number (batch-v<N>).
-   • ver = display version people see. New feature → new minor; small fixes fold into the
-     top entry (add bullets, set its v to the new build). Top entry's v === APP_VERSION.
-   What's New pops up only when the display version changes; a fresh install records silently. */
-const APP_VERSION = 1;
+/* =====================================================================
+   VERSION + PATCH NOTES  (same scheme as Nest)
+   Two numbers:
+   • APP_VERSION = BUILD number (integer). Goes up by 1 on EVERY push and MUST
+     equal the sw.js cache number (batch-v<N>) — that's how phones pick up updates.
+   • Display version ("ver", e.g. '1.1') = what people see. Size of the change sets the step:
+       – new FEATURE        → new minor  (1.0 → 1.1)
+       – a new era / redo   → new major  (1.x → 2.0)
+       – small follow-up/fix → NO new display version: fold it into the top entry
+         (add bullets and set its v to the new build).
+   PATCH_NOTES is newest-first, ONE entry per display version; each entry's v is
+   the last build in that version (so the top entry's v always === APP_VERSION).
+   What's New only pops up when the display version changes; a fresh install records silently.
+   ===================================================================== */
+const APP_VERSION = 2;
 const PATCH_NOTES = [
-  { v: 1, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
+  { v: 2, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
     'A shared meal-prep cookbook for the two of you: recipes as a cheat sheet — method, temperature and time at a glance — plus full ingredients and steps.',
     'Log every cook with what you changed, and score it 1–10 with a comment. Eric’s and Vanessa’s scores are kept separately.',
     'Filter by air fryer, sous vide or other, and by protein, or search by name.',
     'Pick up to 2 lunch recipes for the week, set the portions, and split a week into two cooks if you like.',
     'The shopping list builds itself from the week’s picks — scaled, merged, with fresh items split into Now and Mid-week. Add extras by hand.',
-    'Save links under To try (or share them straight from YouTube, Instagram or Facebook on Android), then send them to Claude to write up.' ] },
+    'Save links under To try (or share them straight from YouTube, Instagram or Facebook on Android), then send them to Claude to write up.',
+    'Patch Notes now look and work like Nest: the version badge, a Current tag on the latest entry, and the build number in grey.' ] },
 ];
 const APP_DISPLAY = PATCH_NOTES[0].ver;
 function verOfBuild(b) { for (let i = PATCH_NOTES.length - 1; i >= 0; i--) { if (PATCH_NOTES[i].v >= b) return PATCH_NOTES[i].ver; } return APP_DISPLAY; }
@@ -989,8 +1003,8 @@ function viewSettings() {
       '<button class="btn tonal sm" data-act="theme">' + ic(dark ? 'sun' : 'moon') + 'Switch to ' + (dark ? 'light' : 'dark') + '</button></div></div>' +
     '<div class="panel"><h2>Sync</h2><div class="line"><span class="dot ' + status + '"></span><span class="grow">' + esc(sync) + '</span></div>' +
       '<p class="help" style="margin:8px 0 0">' + esc(where) + '.</p></div>' +
-    '<div class="panel"><h2>Patch Notes</h2><div class="pn-list">' + patchNotesListHTML() + '</div></div>' +
-    '<p class="build">Batch ' + esc(APP_DISPLAY) + ' · build ' + APP_VERSION + '</p></div>';
+    '<div class="panel"><div class="pn-headrow"><h2>Patch Notes</h2><span class="pn-v">' + esc(APP_DISPLAY) + '</span></div><div class="pn-list pn-list-scroll">' + patchNotesListHTML() + '</div></div>' +
+    '<p class="build">Batch ' + esc(APP_DISPLAY) + ' · <span style="opacity:.6">build ' + APP_VERSION + '</span></p></div>';
 }
 
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
