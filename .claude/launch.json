@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "batch", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "serve", "-l", "5280", "."], "port": 5280 }
+  ]
+}

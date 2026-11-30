@@ -1,0 +1,4 @@
+deploy.bat
+node_modules/
+*.local.json
+.superpowers/
