@@ -160,8 +160,8 @@
   }
 
   const UNIT_ALIASES = {
-    tbsp: ['tbsp', 'tbs', 'tbl', 'tablespoon', 'tablespoons', 't'],
-    tsp: ['tsp', 'teaspoon', 'teaspoons'],
+    tbsp: ['tbsp', 'tbs', 'tbl', 'tablespoon', 'tablespoons'],
+    tsp: ['tsp', 'teaspoon', 'teaspoons', 't'], // lowercase t = teaspoon; capital T handled below
     g: ['g', 'gram', 'grams', 'gr'],
     kg: ['kg', 'kilogram', 'kilograms', 'kilo', 'kilos'],
     lb: ['lb', 'lbs', 'pound', 'pounds'],
@@ -390,11 +390,29 @@
     return { recipe, errors: validateRecipe(recipe).concat(errors) };
   }
 
+  /** localStorage key holding the last-seen data for a path (batch/main keeps the plain key). */
+  const cacheKeyFor = (path) => (path === 'batch/main' ? 'batch_cache' : 'batch_cache:' + path);
+  /** Last-seen data for a path, normalized; null when missing, corrupt or storage is blocked. */
+  function readCache(storage, path) {
+    try {
+      const raw = storage.getItem(cacheKeyFor(path));
+      return raw ? normalizeState(JSON.parse(raw)) : null;
+    } catch (e) { return null; }
+  }
+  /** Top-level fields of `after` that differ from `before` (deep compare) — what an edit actually changed. */
+  function changedFields(before, after) {
+    before = isObj(before) ? before : {};
+    const out = {};
+    Object.keys(after || {}).forEach((k) => { if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) out[k] = after[k]; });
+    return out;
+  }
+
   const api = {
     PEOPLE, METHODS, PROTEINS, normalizeState, orderedList, clampScore, asMap,
     scaleFactor, formatQty, normUnit, ingKey, fbKey, buildShopList,
     cookList, recipeStats, cheatLines, filterRecipes, toTryList, validateRecipe,
     parseQty, detectPlatform, recipeToDraft, draftToRecipe,
+    cacheKeyFor, readCache, changedFields,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.BatchCore = api;

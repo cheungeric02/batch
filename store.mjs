@@ -12,18 +12,15 @@ const FB_CONFIG = {
   messagingSenderId: '196437731482',
   appId: '1:196437731482:web:3ac836962ce7d89e735723',
 };
-const CACHE_KEY = 'batch_cache';
 
 export async function connect({ path = 'batch/main', onState, onStatus } = {}) {
   const C = globalThis.BatchCore;
   if (!/^batch\/(main|zz-test-[a-z0-9-]+)$/.test(path)) throw new Error('bad data path: ' + path);
-  const cacheKey = path === 'batch/main' ? CACHE_KEY : CACHE_KEY + ':' + path;
+  const cacheKey = C.cacheKeyFor(path);
 
   // Show last-known data straight away (offline open); writes stay blocked until the first live snapshot.
-  try {
-    const cached = localStorage.getItem(cacheKey);
-    if (cached && onState) onState(C.normalizeState(JSON.parse(cached)));
-  } catch (e) { /* storage blocked or corrupt — start empty */ }
+  const cached = C.readCache(localStorage, path);
+  if (cached && onState) onState(cached);
 
   const app = getApps().find((a) => a.name === 'batch') || initializeApp(FB_CONFIG, 'batch');
   const db = getDatabase(app);

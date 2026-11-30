@@ -59,21 +59,34 @@ async function listStubs({ path = 'batch/main', fetch = globalThis.fetch } = {})
   }));
 }
 
-async function main(argv) {
+/** Parse CLI args. A flag that needs a value but has none is an error — never a silent fallback to live data. */
+function parseArgs(argv) {
   const args = argv.slice(2);
-  const flag = (name) => { const i = args.indexOf(name); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
+  const flag = (name) => {
+    const i = args.indexOf(name);
+    if (i < 0) return undefined;
+    const v = args[i + 1];
+    if (v === undefined || v.startsWith('--')) throw new Error(name + ' needs a value');
+    args.splice(i, 2);
+    return v;
+  };
   const has = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
   const path = flag('--path') || 'batch/main';
   const stubId = flag('--stub');
   const dry = has('--dry-run');
+  const stubs = has('--stubs');
+  return { path, stubId, dry, stubs, file: args[0] };
+}
+
+async function main(argv) {
+  const { path, stubId, dry, stubs, file } = parseArgs(argv);
   assertPath(path);
-  if (has('--stubs')) {
+  if (stubs) {
     const stubs = await listStubs({ path });
     if (!stubs.length) console.log('No links waiting in To try.');
     stubs.forEach((s) => console.log(s.id + '  ' + s.title + '\n    ' + s.url + (s.note ? '\n    ' + s.note : '')));
     return;
   }
-  const file = args[0];
   if (!file) throw new Error('Usage: node tools/add-recipe.js <recipe.json> [--path P] [--stub ID] [--dry-run] | --stubs [--path P]');
   const payload = buildPayload(JSON.parse(fs.readFileSync(file, 'utf8')), { stubId });
   if (dry) { console.log('Dry run — would add to ' + path + ':\n' + JSON.stringify(payload, null, 2)); return; }
@@ -81,5 +94,5 @@ async function main(argv) {
   console.log('Added "' + payload.title + '" to ' + path + ' as ' + id);
 }
 
-module.exports = { DB_URL, assertPath, buildPayload, postRecipe, listStubs };
+module.exports = { DB_URL, assertPath, buildPayload, postRecipe, listStubs, parseArgs };
 if (require.main === module) main(process.argv).catch((e) => { console.error(e.message); process.exit(1); });

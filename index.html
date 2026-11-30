@@ -373,6 +373,11 @@ async function boot() {
   } catch (e) {
     console.error(e);
     status = 'offline';
+    // The store module (or the Firebase SDK) didn't load — show the last-seen data instead of an empty app.
+    if (dbParam !== 'off') {
+      const cached = C.readCache(localStorage, dbParam ? 'batch/' + dbParam : 'batch/main');
+      if (cached) state = cached;
+    }
     toast('Could not reach the shared data — showing what this device last saw.');
   }
   render();
@@ -629,7 +634,8 @@ function ensureDraft(id) {
   if (ui.draft && ui.draft.id === id) return ui.draft;
   const r = id === 'new' ? null : state.recipes[id];
   if (id !== 'new' && !r) return null;
-  ui.draft = Object.assign(C.recipeToDraft(r), { id, tried: false, dirty: false });
+  // base = the recipe exactly as this editor would save it untouched, so Save sends only what changed.
+  ui.draft = Object.assign(C.recipeToDraft(r), { id, tried: false, dirty: false, base: r ? C.draftToRecipe(C.recipeToDraft(r)).recipe : null });
   return ui.draft;
 }
 function viewEdit(id) {
@@ -691,7 +697,9 @@ async function saveDraft() {
       id = await store.addRecipe(Object.assign(recipe, { addedBy: me }));
     } else {
       if (!state.recipes[id]) throw new Error('this recipe was deleted');
-      await store.updateRecipe(id, recipe);
+      // Only the fields this person changed — never roll back the other person's newer edits.
+      const patch = C.changedFields(d.base, recipe);
+      if (Object.keys(patch).length) await store.updateRecipe(id, patch);
     }
     return true;
   });
@@ -961,7 +969,8 @@ const PATCH_NOTES = [
     'Pick up to 2 lunch recipes for the week, set the portions, and split a week into two cooks if you like.',
     'The shopping list builds itself from the week’s picks — scaled, merged, with fresh items split into Now and Mid-week. Add extras by hand.',
     'Save links under To try (or share them straight from YouTube, Instagram or Facebook on Android), then send them to Claude to write up.',
-    'Patch Notes now look and work like Nest: the version badge, a Current tag on the latest entry, and the build number in grey.' ] },
+    'Patch Notes now look and work like Nest: the version badge, a Current tag on the latest entry, and the build number in grey.',
+    'Fixes: a lowercase “t” now means teaspoon (it was being counted as a tablespoon), the app opens with your saved recipes when you’re offline, saving an edit no longer undoes the other person’s changes, and updates load cleanly.' ] },
 ];
 const APP_DISPLAY = PATCH_NOTES[0].ver;
 function verOfBuild(b) { for (let i = PATCH_NOTES.length - 1; i >= 0; i--) { if (PATCH_NOTES[i].v >= b) return PATCH_NOTES[i].ver; } return APP_DISPLAY; }
@@ -1008,6 +1017,15 @@ function viewSettings() {
 }
 
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  // After a deploy the new worker takes over mid-visit; reload once so index.html and its scripts match.
+  if (navigator.serviceWorker.controller) {
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded || (ui.draft && ui.draft.dirty)) return;
+      reloaded = true;
+      location.reload();
+    });
+  }
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e)));
 }
 

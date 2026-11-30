@@ -17,7 +17,12 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return; // Firebase, fonts, CDNs: straight to the network
+  // The pinned Firebase SDK never changes at a given version: cache-first so the app opens offline.
+  if (url.origin === 'https://www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+    e.respondWith(caches.open(CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }))));
+    return;
+  }
+  if (url.origin !== location.origin) return; // Firebase data, fonts: straight to the network
 
   if (req.mode === 'navigate') {
     // Network-first, bypassing the HTTP cache (GitHub Pages sends max-age=600).
