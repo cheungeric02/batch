@@ -126,7 +126,119 @@
       .sort((a, b) => num(a.order, 0) - num(b.order, 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
-  const api = { PEOPLE, METHODS, PROTEINS, normalizeState, orderedList, clampScore, asMap };
+  /* ---------- scaling, units, shopping list ---------- */
+
+  /** Multiplier for a recipe made at `portions`. Missing / zero / negative servings count as 1. */
+  function scaleFactor(recipe, portions) {
+    const base = num(recipe && recipe.servings, 1);
+    const p = num(portions, 1);
+    return p / (base > 0 ? base : 1);
+  }
+
+  const FRACS = [
+    [1, 2, '½'], [1, 3, '⅓'], [2, 3, '⅔'], [1, 4, '¼'], [3, 4, '¾'],
+    [1, 8, '⅛'], [3, 8, '⅜'], [5, 8, '⅝'], [7, 8, '⅞'],
+  ];
+  /** Friendly quantity: fraction glyphs for small amounts (< 10), else one decimal. */
+  function formatQty(n) {
+    if (n === null || n === undefined || !Number.isFinite(Number(n))) return '';
+    n = Number(n);
+    if (n < 0) return '-' + formatQty(-n);
+    let whole = Math.floor(n);
+    let frac = n - whole;
+    if (frac > 0.98) { whole += 1; frac = 0; }
+    if (frac < 0.02) return String(whole);
+    if (n < 10) {
+      let best = null;
+      FRACS.forEach(([a, b, g]) => {
+        const d = Math.abs(frac - a / b);
+        if (d <= 0.02 && (!best || d < best.d)) best = { d, g };
+      });
+      if (best) return whole ? whole + ' ' + best.g : best.g;
+    }
+    return String(Math.round(n * 10) / 10);
+  }
+
+  const UNIT_ALIASES = {
+    tbsp: ['tbsp', 'tbs', 'tbl', 'tablespoon', 'tablespoons', 't'],
+    tsp: ['tsp', 'teaspoon', 'teaspoons'],
+    g: ['g', 'gram', 'grams', 'gr'],
+    kg: ['kg', 'kilogram', 'kilograms', 'kilo', 'kilos'],
+    lb: ['lb', 'lbs', 'pound', 'pounds'],
+    oz: ['oz', 'ounce', 'ounces'],
+    cup: ['cup', 'cups', 'c'],
+    ml: ['ml', 'millilitre', 'milliliter', 'millilitres', 'milliliters'],
+    l: ['l', 'litre', 'liter', 'litres', 'liters'],
+  };
+  const UNIT_MAP = {};
+  Object.keys(UNIT_ALIASES).forEach((u) => UNIT_ALIASES[u].forEach((a) => { UNIT_MAP[a] = u; }));
+  function normUnit(u) {
+    const raw = str(u).trim();
+    if (raw === 'T') return 'tbsp'; // capital T is the classic tablespoon abbreviation
+    const low = raw.toLowerCase().replace(/\.$/, '');
+    return UNIT_MAP[low] || low;
+  }
+  const normName = (s) => str(s).trim().replace(/\s+/g, ' ');
+  function ingKey(name, unit) {
+    return normName(name).toLowerCase() + '|' + normUnit(unit);
+  }
+  /** Safe, collision-free Firebase key: forbidden chars (and `_` itself) become `_<hex>`. */
+  function fbKey(s) {
+    return str(s).replace(/[.#$[\]/_%\u0000-\u001f\u007f]/g, (ch) => '_' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
+  }
+
+  function buildShopList(state) {
+    const st = state || {};
+    const recipes = st.recipes || {};
+    const picks = (st.week && st.week.picks) || {};
+    const checked = (st.shop && st.shop.checked) || {};
+    const lines = { now: {}, mid: {} };
+    let hasSplit = false;
+
+    const add = (half, i, qty, title) => {
+      const ik = ingKey(i.name, i.unit);
+      const key = fbKey(half + '|' + ik);
+      let line = lines[half][key];
+      if (!line) line = lines[half][key] = { key, name: normName(i.name), unit: normUnit(i.unit), qty: null, recipes: [], checked: !!checked[key] };
+      if (qty !== null) line.qty = (line.qty === null ? 0 : line.qty) + qty;
+      if (line.recipes.indexOf(title) < 0) line.recipes.push(title);
+    };
+
+    Object.keys(picks).sort().forEach((rid) => {
+      const r = recipes[rid];
+      if (!r) return;
+      const pick = picks[rid] || {};
+      const f = scaleFactor(r, pick.portions);
+      const split = !!pick.split;
+      if (split) hasSplit = true;
+      const title = r.title || 'Untitled';
+      orderedList(r.ingredients).forEach((i) => {
+        if (!normName(i.name)) return;
+        const q = i.qty === null || i.qty === undefined ? null : i.qty * f;
+        if (split && i.fresh) {
+          const half = q === null ? null : q / 2;
+          add('now', i, half, title);
+          add('mid', i, half, title);
+        } else {
+          add('now', i, q, title);
+        }
+      });
+    });
+
+    const sortLines = (m) => Object.keys(m).map((k) => m[k])
+      .sort((a, b) => (a.checked - b.checked) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.unit.localeCompare(b.unit));
+    const manualMap = (st.shop && st.shop.manual) || {};
+    const manual = Object.keys(manualMap)
+      .map((id) => ({ id, name: manualMap[id].name, done: !!manualMap[id].done, at: num(manualMap[id].at, 0) }))
+      .sort((a, b) => (a.done - b.done) || (a.at - b.at) || (a.id < b.id ? -1 : 1));
+
+    return { now: sortLines(lines.now), mid: sortLines(lines.mid), manual, hasSplit };
+  }
+
+  const api = {
+    PEOPLE, METHODS, PROTEINS, normalizeState, orderedList, clampScore, asMap,
+    scaleFactor, formatQty, normUnit, ingKey, fbKey, buildShopList,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.BatchCore = api;
 })();
