@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Batch</title>
+<title>Bento</title>
 <meta name="description" content="Shared meal-prep cookbook">
 <meta name="theme-color" content="#f6f3ea" id="themeColor">
 <link rel="manifest" href="manifest.webmanifest">
@@ -413,14 +413,14 @@ function renderNav() {
     '<span class="lbl rail-only">' + n.label + '</span></span>' + (n.id === 'totry' && tryCount ? '<span class="badge">' + tryCount + '</span>' : '') +
     '<span class="lbl bottom-only">' + n.label + '</span></a>';
   $('#bottom').innerHTML = NAV.map(item).join('').replace(/<span class="lbl rail-only">[^<]*<\/span>/g, '');
-  $('#rail').innerHTML = '<div class="brand"><img src="icon.svg" alt="">Batch</div>' +
+  $('#rail').innerHTML = '<div class="brand"><img src="icon.svg" alt="">Bento</div>' +
     NAV.concat([{ id: 'settings', label: 'Settings', icon: 'settings' }]).map(item).join('').replace(/<span class="lbl bottom-only">[^<]*<\/span>/g, '');
 }
 
 const TITLES = { recipes: 'Recipes', week: 'This week', shop: 'Shopping', totry: 'To try', settings: 'Settings' };
 function renderTop() {
   const r = route();
-  let title = TITLES[r.name] || 'Batch';
+  let title = TITLES[r.name] || 'Bento';
   let back = '';
   if (r.name === 'recipe' || r.name === 'edit') {
     const rec = C.recipeById(state, r.arg);
@@ -958,8 +958,11 @@ document.addEventListener('keydown', (e) => {
    the last build in that version (so the top entry's v always === APP_VERSION).
    What's New only pops up when the display version changes; a fresh install records silently.
    ===================================================================== */
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 const PATCH_NOTES = [
+  { v: 5, ver: '1.1', date: '2026-12-01', title: 'Batch is now Bento', notes: [
+    'New name, new look: the app is now called Bento, with a bento-box icon. Your recipes, cooks, week and shopping list are all exactly where you left them, and the link stays the same.',
+    'If you installed it on your phone, the home-screen name and icon can take a day or so to switch over on its own. To switch right away, remove it from the home screen and install it again.' ] },
   { v: 4, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
     'A shared meal-prep cookbook for the two of you: recipes as a cheat sheet — method, temperature and time at a glance — plus full ingredients and steps.',
     'Log every cook with what you changed, and score it 1–10 with a comment. Eric’s and Vanessa’s scores are kept separately.',
@@ -1012,7 +1015,7 @@ function viewSettings() {
     '<div class="panel"><h2>Sync</h2><div class="line"><span class="dot ' + status + '"></span><span class="grow">' + esc(sync) + '</span></div>' +
       '<p class="help" style="margin:8px 0 0">' + esc(where) + '.</p></div>' +
     '<div class="panel"><div class="pn-headrow"><h2>Patch Notes</h2><span class="pn-v">' + esc(APP_DISPLAY) + '</span></div><div class="pn-list pn-list-scroll">' + patchNotesListHTML() + '</div></div>' +
-    '<p class="build">Batch ' + esc(APP_DISPLAY) + ' · <span style="opacity:.6">build ' + APP_VERSION + '</span></p></div>';
+    '<p class="build">Bento ' + esc(APP_DISPLAY) + ' · <span style="opacity:.6">build ' + APP_VERSION + '</span></p></div>';
 }
 
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

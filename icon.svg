@@ -1,8 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Bento: a lacquer box seen from above — rice with an umeboshi, salmon, tamagoyaki and greens -->
   <rect width="512" height="512" rx="120" fill="#3f6a3a"/>
-  <rect x="96" y="150" width="320" height="52" rx="26" fill="#c4ecb3"/>
-  <rect x="96" y="214" width="320" height="168" rx="40" fill="#f6f3ea"/>
-  <rect x="128" y="246" width="128" height="104" rx="22" fill="#ffb59e"/>
-  <rect x="276" y="246" width="108" height="44" rx="16" fill="#a9d398"/>
-  <rect x="276" y="306" width="108" height="44" rx="16" fill="#e8c27a"/>
+  <rect x="72" y="104" width="368" height="304" rx="52" fill="#2b1d18"/>
+  <rect x="84" y="116" width="344" height="280" rx="42" fill="#9e2f25"/>
+  <!-- rice + umeboshi -->
+  <rect x="100" y="132" width="168" height="248" rx="30" fill="#f6f3ea"/>
+  <circle cx="184" cy="256" r="28" fill="#d8453a"/>
+  <circle cx="176" cy="247" r="8" fill="#f08a80"/>
+  <!-- salmon -->
+  <rect x="282" y="132" width="130" height="112" rx="26" fill="#ff9e7a"/>
+  <path d="M300 168 q28 -14 58 0 t42 0 M300 204 q28 -14 58 0 t42 0" stroke="#ffd2c0" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <!-- tamagoyaki -->
+  <rect x="282" y="258" width="60" height="122" rx="20" fill="#f3c845"/>
+  <path d="M296 286 h32 M296 318 h32 M296 350 h32" stroke="#d9a822" stroke-width="7" stroke-linecap="round"/>
+  <!-- greens -->
+  <rect x="352" y="258" width="60" height="122" rx="20" fill="#c4ecb3"/>
+  <circle cx="373" cy="292" r="15" fill="#5f9a4c"/>
+  <circle cx="392" cy="322" r="15" fill="#4d8a3d"/>
+  <circle cx="372" cy="352" r="15" fill="#6aa857"/>
 </svg>
