@@ -1,5 +1,5 @@
 /* Batch service worker. Cache number MUST equal APP_VERSION in index.html. */
-const CACHE = 'batch-v3';
+const CACHE = 'batch-v4';
 const SHELL = ['./', 'index.html', 'core.js', 'storeapi.mjs', 'store.mjs', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -32,7 +32,16 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Same-origin assets: stale-while-revalidate.
+  // Scripts: network-first (bypassing the HTTP cache) so a fresh index.html never runs against an
+  // older cached core.js after a deploy; the cached copy is only the offline fallback.
+  if (/\.m?js$/.test(url.pathname)) {
+    e.respondWith(fetch(req, { cache: 'reload' })
+      .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; })
+      .catch(() => caches.match(req)));
+    return;
+  }
+
+  // Other same-origin assets (icon, manifest): stale-while-revalidate.
   e.respondWith(caches.open(CACHE).then((c) => c.match(req).then((hit) => {
     const net = fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
     return hit || net;

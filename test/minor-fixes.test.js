@@ -69,3 +69,11 @@ test('negative or zero servings already in the data fall back to 1 portion', () 
   assert.equal(C.basePortions({ servings: 6 }), 6);
   assert.match(src('index.html'), /C\.basePortions\(r\)/);
 });
+
+test('scripts are fetched network-first so a new index.html never runs against an old cached core.js', () => {
+  const sw = src('sw.js');
+  const after = sw.slice(sw.indexOf("req.mode === 'navigate'"));
+  const scripts = after.slice(after.indexOf('m?js'));
+  assert.match(after, /\\.m\?js/);
+  assert.match(scripts.slice(0, 400), /fetch\(req, \{ cache: 'reload' \}\)/);
+});

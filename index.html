@@ -958,9 +958,9 @@ document.addEventListener('keydown', (e) => {
    the last build in that version (so the top entry's v always === APP_VERSION).
    What's New only pops up when the display version changes; a fresh install records silently.
    ===================================================================== */
-const APP_VERSION = 3;
+const APP_VERSION = 4;
 const PATCH_NOTES = [
-  { v: 3, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
+  { v: 4, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
     'A shared meal-prep cookbook for the two of you: recipes as a cheat sheet — method, temperature and time at a glance — plus full ingredients and steps.',
     'Log every cook with what you changed, and score it 1–10 with a comment. Eric’s and Vanessa’s scores are kept separately.',
     'Filter by air fryer, sous vide or other, and by protein, or search by name.',
@@ -969,7 +969,7 @@ const PATCH_NOTES = [
     'Save links under To try (or share them straight from YouTube, Instagram or Facebook on Android), then send them to Claude to write up.',
     'Patch Notes now look and work like Nest: the version badge, a Current tag on the latest entry, and the build number in grey.',
     'Fixes: a lowercase “t” now means teaspoon (it was being counted as a tablespoon), the app opens with your saved recipes when you’re offline, saving an edit no longer undoes the other person’s changes, and updates load cleanly.',
-    'More fixes: “Write it up myself” keeps the link’s title and note, the week no longer counts a deleted recipe as a lunch, two people can change portions and “cook in two halves” at the same time, and a bad link no longer breaks the page.' ] },
+    'More fixes: “Write it up myself” keeps the link’s title and note, the week no longer counts a deleted recipe as a lunch, two people can change portions and “cook in two halves” at the same time, and a bad link no longer breaks the page. After an update, the page and its scripts now always load from the same version.' ] },
 ];
 const APP_DISPLAY = PATCH_NOTES[0].ver;
 function verOfBuild(b) { for (let i = PATCH_NOTES.length - 1; i >= 0; i--) { if (PATCH_NOTES[i].v >= b) return PATCH_NOTES[i].ver; } return APP_DISPLAY; }
