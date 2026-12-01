@@ -1,5 +1,5 @@
 /* Batch service worker. Cache number MUST equal APP_VERSION in index.html. */
-const CACHE = 'batch-v2';
+const CACHE = 'batch-v3';
 const SHELL = ['./', 'index.html', 'core.js', 'storeapi.mjs', 'store.mjs', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -27,7 +27,7 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     // Network-first, bypassing the HTTP cache (GitHub Pages sends max-age=600).
     e.respondWith(fetch(req, { cache: 'reload' })
-      .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); return res; })
+      .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); } return res; })
       .catch(() => caches.match('./').then((r) => r || caches.match('index.html'))));
     return;
   }

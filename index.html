@@ -394,9 +394,7 @@ function write(fn) {
 
 /* ---------- routing ---------- */
 function route() {
-  const h = location.hash.replace(/^#\/?/, '');
-  const [name, ...rest] = h.split('/');
-  return { name: name || 'recipes', arg: rest.map(decodeURIComponent).join('/') };
+  return C.parseHash(location.hash);
 }
 const go = (hash) => { location.hash = hash; };
 window.addEventListener('hashchange', () => { if (route().name !== 'edit') ui.draft = null; closeSheet(); render(); window.scrollTo(0, 0); });
@@ -425,7 +423,7 @@ function renderTop() {
   let title = TITLES[r.name] || 'Batch';
   let back = '';
   if (r.name === 'recipe' || r.name === 'edit') {
-    const rec = state.recipes[r.arg];
+    const rec = C.recipeById(state, r.arg);
     title = r.name === 'edit' ? (r.arg === 'new' ? 'New recipe' : 'Edit recipe') : rec ? rec.title || 'Untitled' : 'Recipe';
     back = '<button class="iconbtn back" data-act="back" aria-label="Back">' + ic('back') + '</button>';
   }
@@ -489,10 +487,10 @@ function fmtDate(s) {
   return d.toLocaleDateString(undefined, o);
 }
 const PLATFORM = { youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', web: 'the web' };
-const picksCount = () => Object.keys(state.week.picks).length;
+const picksCount = () => C.activePickCount(state);
 function portionsFor(r) {
   const v = ui.portions[r.id];
-  return v || (state.week.picks[r.id] ? state.week.picks[r.id].portions : r.servings || 1);
+  return v || (state.week.picks[r.id] ? state.week.picks[r.id].portions : C.basePortions(r));
 }
 function ingLine(i, f) {
   const q = i.qty == null ? '' : C.formatQty(i.qty * f);
@@ -509,7 +507,7 @@ function cookHtml(r, c) {
     '</div>';
 }
 function viewRecipe(id) {
-  const r = state.recipes[id] ? Object.assign({ id }, state.recipes[id]) : null;
+  const r = C.recipeById(state, id) ? Object.assign({ id }, C.recipeById(state, id)) : null;
   if (!r) {
     return '<div class="empty"><div class="big">🍽️</div><p>' + (store && store.ready ? 'That recipe isn\'t here any more.' : 'Loading…') + '</p><a class="btn tonal" href="#/recipes">All recipes</a></div>';
   }
@@ -549,7 +547,7 @@ function stepperSheet(val) {
   return '<div class="bigstep"><button data-sact="dec" aria-label="Fewer">' + ic('minus') + '</button><span id="sv">' + val + '</span><button data-sact="inc" aria-label="More">' + ic('plus') + '</button></div>';
 }
 function pickSheet(rid) {
-  const r = state.recipes[rid];
+  const r = C.recipeById(state, rid);
   const cur = state.week.picks[rid];
   let portions = cur ? cur.portions : Math.max(1, Math.round(r.servings || 1));
   openSheet('<h2>' + (cur ? 'This week' : 'Add to this week') + '</h2><p class="muted" style="margin:0">' + esc(r.title) + ' · how many lunches?</p>' + stepperSheet(portions) +
@@ -594,7 +592,7 @@ function cookSheet(rid, cid) {
     if (act === 'score') score = pickScore(b);
     else if (act === 'by') { by = b.dataset.id; $('#byseg').innerHTML = seg(); }
     else if (act === 'cancel') closeSheet();
-    else if (act === 'delete') confirmSheet('Delete this cook?', 'The ' + esc(fmtDate(c.date)) + ' entry and its scores from both of you go away.', 'Delete', () => write(() => store.removeCook(rid, cid)).then(() => toast('Cook deleted')));
+    else if (act === 'delete') confirmSheet('Delete this cook?', 'The ' + esc(fmtDate(c.date)) + ' entry and its scores from both of you go away.', 'Delete', () => write(() => store.removeCook(rid, cid).then(() => true)).then((ok) => { if (ok) toast('Cook deleted'); }));
     else if (act === 'save') {
       const date = $('#cdate').value || todayStr();
       const change = $('#cchange').value.trim();
@@ -632,7 +630,7 @@ function confirmSheet(title, bodyHtml, okLabel, onOk) {
 /* ---------- editor (#/edit/<id|new>) ---------- */
 function ensureDraft(id) {
   if (ui.draft && ui.draft.id === id) return ui.draft;
-  const r = id === 'new' ? null : state.recipes[id];
+  const r = id === 'new' ? null : C.recipeById(state, id);
   if (id !== 'new' && !r) return null;
   // base = the recipe exactly as this editor would save it untouched, so Save sends only what changed.
   ui.draft = Object.assign(C.recipeToDraft(r), { id, tried: false, dirty: false, base: r ? C.draftToRecipe(C.recipeToDraft(r)).recipe : null });
@@ -696,7 +694,7 @@ async function saveDraft() {
       if (d.fromStub) recipe.fromStub = d.fromStub;
       id = await store.addRecipe(Object.assign(recipe, { addedBy: me }));
     } else {
-      if (!state.recipes[id]) throw new Error('this recipe was deleted');
+      if (!C.recipeById(state, id)) throw new Error('this recipe was deleted');
       // Only the fields this person changed — never roll back the other person's newer edits.
       const patch = C.changedFields(d.base, recipe);
       if (Object.keys(patch).length) await store.updateRecipe(id, patch);
@@ -713,7 +711,7 @@ const leaveEdit = () => !ui.draft || !ui.draft.dirty || confirm('Discard your ch
 Object.assign(handlers, {
   portions(b) {
     const id = route().arg;
-    const r = Object.assign({ id }, state.recipes[id]);
+    const r = Object.assign({ id }, C.recipeById(state, id));
     ui.portions[id] = Math.max(1, Math.min(99, portionsFor(r) + Number(b.dataset.d)));
     render();
   },
@@ -723,7 +721,7 @@ Object.assign(handlers, {
   addscore(b) { scoreSheet(route().arg, b.dataset.cid); },
   delrecipe() {
     const id = route().arg;
-    const r = state.recipes[id];
+    const r = C.recipeById(state, id);
     const n = C.cookList(state, id).length;
     confirmSheet('Delete ' + (r.title || 'this recipe') + '?', 'The recipe' + (n ? ', its cook log (' + n + ' cook' + (n === 1 ? '' : 's') + ' and every score)' : '') +
       (state.week.picks[id] ? ' and its spot in this week' : '') + ' will be gone for both of you. This can\'t be undone.', 'Delete', () => {
@@ -780,8 +778,8 @@ Object.assign(handlers, {
 
 /* ---------- week (#/week) ---------- */
 function weekPickCards() {
-  return Object.keys(state.week.picks).filter((rid) => state.recipes[rid]).sort().map((rid) => {
-    const r = Object.assign({ id: rid }, state.recipes[rid]);
+  return Object.keys(state.week.picks).filter((rid) => C.recipeById(state, rid)).sort().map((rid) => {
+    const r = Object.assign({ id: rid }, C.recipeById(state, rid));
     const p = state.week.picks[rid];
     return '<div class="panel pickcard"><h3><a href="#/recipe/' + encodeURIComponent(rid) + '">' + esc(r.title || 'Untitled') + '</a></h3>' +
       '<div class="cheat">' + cheatHtml(r) + '</div>' +
@@ -793,7 +791,7 @@ function weekPickCards() {
   }).join('');
 }
 function viewWeek() {
-  const n = Object.keys(state.week.picks).filter((rid) => state.recipes[rid]).length;
+  const n = Object.keys(state.week.picks).filter((rid) => C.recipeById(state, rid)).length;
   if (!n) {
     return '<div class="empty"><div class="big">🗓️</div><p>Nothing picked for this week yet. Open a recipe and tap <b>Add to this week</b> — up to 2 for lunches.</p>' +
       '<a class="btn filled" href="#/recipes">' + ic('book') + 'Browse recipes</a>' + (Object.keys(state.shop.checked).length ? '<p style="margin-top:20px"><button class="btn text" data-act="newweek">Start a new week</button></p>' : '') + '</div>';
@@ -833,7 +831,7 @@ function viewShop() {
 function setPickFrom(rid, patch) {
   const cur = state.week.picks[rid];
   if (!cur) return;
-  write(() => store.setPick(rid, Object.assign({ portions: cur.portions, split: cur.split }, patch)).then(() => true));
+  write(() => store.setPick(rid, patch).then(() => true));
 }
 function addManual() {
   const el = $('#manualin');
@@ -927,13 +925,13 @@ Object.assign(handlers, {
     });
   },
   twrite(b) {
-    const r = state.recipes[b.dataset.id];
+    const r = C.recipeById(state, b.dataset.id);
     if (!r) return;
-    ui.draft = Object.assign(C.recipeToDraft(null), { id: 'new', tried: false, dirty: false, fromStub: b.dataset.id, url: r.source.url || '' });
+    ui.draft = C.draftFromStub(b.dataset.id, r);
     go('#/edit/new');
   },
   tdel(b) {
-    const r = state.recipes[b.dataset.id];
+    const r = C.recipeById(state, b.dataset.id);
     if (!r) return;
     confirmSheet('Delete this link?', esc(r.title || 'This saved link') + ' leaves To try for both of you.', 'Delete',
       () => write(() => store.removeRecipe(b.dataset.id).then(() => true)).then((ok) => { if (ok) toast('Link deleted'); }));
@@ -960,9 +958,9 @@ document.addEventListener('keydown', (e) => {
    the last build in that version (so the top entry's v always === APP_VERSION).
    What's New only pops up when the display version changes; a fresh install records silently.
    ===================================================================== */
-const APP_VERSION = 2;
+const APP_VERSION = 3;
 const PATCH_NOTES = [
-  { v: 2, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
+  { v: 3, ver: '1.0', date: '2026-11-30', title: 'Batch is here', notes: [
     'A shared meal-prep cookbook for the two of you: recipes as a cheat sheet — method, temperature and time at a glance — plus full ingredients and steps.',
     'Log every cook with what you changed, and score it 1–10 with a comment. Eric’s and Vanessa’s scores are kept separately.',
     'Filter by air fryer, sous vide or other, and by protein, or search by name.',
@@ -970,7 +968,8 @@ const PATCH_NOTES = [
     'The shopping list builds itself from the week’s picks — scaled, merged, with fresh items split into Now and Mid-week. Add extras by hand.',
     'Save links under To try (or share them straight from YouTube, Instagram or Facebook on Android), then send them to Claude to write up.',
     'Patch Notes now look and work like Nest: the version badge, a Current tag on the latest entry, and the build number in grey.',
-    'Fixes: a lowercase “t” now means teaspoon (it was being counted as a tablespoon), the app opens with your saved recipes when you’re offline, saving an edit no longer undoes the other person’s changes, and updates load cleanly.' ] },
+    'Fixes: a lowercase “t” now means teaspoon (it was being counted as a tablespoon), the app opens with your saved recipes when you’re offline, saving an edit no longer undoes the other person’s changes, and updates load cleanly.',
+    'More fixes: “Write it up myself” keeps the link’s title and note, the week no longer counts a deleted recipe as a lunch, two people can change portions and “cook in two halves” at the same time, and a bad link no longer breaks the page.' ] },
 ];
 const APP_DISPLAY = PATCH_NOTES[0].ver;
 function verOfBuild(b) { for (let i = PATCH_NOTES.length - 1; i >= 0; i--) { if (PATCH_NOTES[i].v >= b) return PATCH_NOTES[i].ver; } return APP_DISPLAY; }

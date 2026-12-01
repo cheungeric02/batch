@@ -407,12 +407,45 @@
     return out;
   }
 
+  /** A recipe by id, only if it really is one (ignores inherited names like "constructor"). */
+  function recipeById(state, id) {
+    const rs = state && state.recipes;
+    return typeof id === 'string' && id && rs && Object.prototype.hasOwnProperty.call(rs, id) ? rs[id] : null;
+  }
+  /** How many weekly picks still point at a recipe that exists. */
+  function activePickCount(state) {
+    const picks = (state && state.week && state.week.picks) || {};
+    return Object.keys(picks).filter((rid) => recipeById(state, rid)).length;
+  }
+  /** A recipe's own portion count — 1 when servings are missing, zero or negative. */
+  function basePortions(r) {
+    const s = num(r && r.servings, 1);
+    return s > 0 ? s : 1;
+  }
+  /** "#/name/arg" → { name, arg }; a malformed % escape is kept as typed instead of throwing. */
+  function parseHash(hash) {
+    const h = str(hash).replace(/^#\/?/, '');
+    const [name, ...rest] = h.split('/');
+    const dec = (x) => { try { return decodeURIComponent(x); } catch (e) { return x; } };
+    return { name: name || 'recipes', arg: rest.map(dec).join('/') };
+  }
+  /** A new-recipe editor draft started from a saved To-try link: keeps its title, link and note. */
+  function draftFromStub(id, stub) {
+    const s = isObj(stub) ? stub : {};
+    const src = isObj(s.source) ? s.source : {};
+    return Object.assign(recipeToDraft(null), {
+      id: 'new', tried: false, dirty: false, base: null, fromStub: String(id),
+      title: str(s.title), url: str(src.url), notes: str(s.notes),
+    });
+  }
+
   const api = {
     PEOPLE, METHODS, PROTEINS, normalizeState, orderedList, clampScore, asMap,
     scaleFactor, formatQty, normUnit, ingKey, fbKey, buildShopList,
     cookList, recipeStats, cheatLines, filterRecipes, toTryList, validateRecipe,
     parseQty, detectPlatform, recipeToDraft, draftToRecipe,
     cacheKeyFor, readCache, changedFields,
+    recipeById, activePickCount, basePortions, parseHash, draftFromStub,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.BatchCore = api;
