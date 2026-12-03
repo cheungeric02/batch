@@ -105,6 +105,13 @@ svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;strok
 .input{width:100%;min-height:48px;padding:12px 16px;border-radius:var(--r-sm);border:1px solid var(--outline-v);background:var(--surface-1);outline:none}
 .input:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
 textarea.input{resize:vertical;min-height:88px}
+textarea.card-in{min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+details.prompt{margin-top:12px}details.prompt summary{cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}
+details.prompt pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;background:var(--surface-2,rgba(127,127,127,.08));border-radius:var(--r-sm);padding:12px;margin:8px 0 0;max-height:360px;overflow:auto}
+.optlist{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.opt{display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:var(--r-md);background:var(--surface-1);color:inherit;text-decoration:none}
+.opt:hover{filter:brightness(1.06)}.opt svg{flex:none;width:24px;height:24px}.opt span{display:flex;flex-direction:column}.opt small{color:var(--on-surface-v);font-size:13px}
+button.fab{border:0;cursor:pointer;font:inherit;font-weight:700}
 .search{display:flex;align-items:center;gap:10px;height:52px;padding:0 18px;border-radius:var(--r-full);background:var(--surface-2);color:var(--on-surface-v)}
 .search input{flex:1;border:0;background:none;outline:none;font-size:16px;color:var(--on-surface);min-width:0}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
@@ -329,6 +336,8 @@ const ICONS = {
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   ext: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  paste: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>',
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   flame: '<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-9-1 2-2 3-3 3 0-2-1-4-3-6-1 4-4 6-4 11 0 4 3 8 7 8z"/>',
   up: '<polyline points="18 15 12 9 6 15"/>',
@@ -397,7 +406,7 @@ function route() {
   return C.parseHash(location.hash);
 }
 const go = (hash) => { location.hash = hash; };
-window.addEventListener('hashchange', () => { if (route().name !== 'edit') ui.draft = null; closeSheet(); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (route().name !== 'edit') ui.draft = null; if (route().name !== 'paste') ui.cardError = ''; closeSheet(); render(); window.scrollTo(0, 0); });
 
 const NAV = [
   { id: 'recipes', label: 'Recipes', icon: 'book' },
@@ -407,7 +416,7 @@ const NAV = [
 ];
 function renderNav() {
   const r = route().name;
-  const cur = r === 'recipe' || r === 'edit' ? 'recipes' : r;
+  const cur = r === 'recipe' || r === 'edit' || r === 'paste' ? 'recipes' : r;
   const tryCount = C.toTryList(state).length;
   const item = (n) => '<a class="navitem' + (cur === n.id ? ' on' : '') + '" href="#/' + n.id + '"><span class="pill">' + ic(n.icon) +
     '<span class="lbl rail-only">' + n.label + '</span></span>' + (n.id === 'totry' && tryCount ? '<span class="badge">' + tryCount + '</span>' : '') +
@@ -417,11 +426,12 @@ function renderNav() {
     NAV.concat([{ id: 'settings', label: 'Settings', icon: 'settings' }]).map(item).join('').replace(/<span class="lbl bottom-only">[^<]*<\/span>/g, '');
 }
 
-const TITLES = { recipes: 'Recipes', week: 'This week', shop: 'Shopping', totry: 'To try', settings: 'Settings' };
+const TITLES = { paste: 'Paste a card', recipes: 'Recipes', week: 'This week', shop: 'Shopping', totry: 'To try', settings: 'Settings' };
 function renderTop() {
   const r = route();
   let title = TITLES[r.name] || 'Bento';
   let back = '';
+  if (r.name === 'paste') back = '<button class="iconbtn back" data-act="back" aria-label="Back">' + ic('back') + '</button>';
   if (r.name === 'recipe' || r.name === 'edit') {
     const rec = C.recipeById(state, r.arg);
     title = r.name === 'edit' ? (r.arg === 'new' ? 'New recipe' : 'Edit recipe') : rec ? rec.title || 'Untitled' : 'Recipe';
@@ -461,15 +471,15 @@ function viewRecipes() {
     '<div class="filters"><div class="chips">' + C.METHODS.map((m) => chip('methods', m)).join('') + '</div>' +
     '<div class="chips">' + C.PROTEINS.map((p) => chip('proteins', p)).join('') + '</div></div>';
   if (!total) {
-    h += '<div class="empty"><div class="big">🍱</div><p>No recipes yet. Add one by hand, save a link under To try, or send Claude a link.</p>' +
-      '<a class="btn filled" href="#/edit/new">' + ic('plus') + 'New recipe</a></div>';
+    h += '<div class="empty"><div class="big">🍱</div><p>No recipes yet. Paste a Bento card from your recipe chat, type one in, or save a link under To try.</p>' +
+      '<div class="line" style="justify-content:center;gap:8px;flex-wrap:wrap"><a class="btn filled" href="#/paste">' + ic('paste') + 'Paste a Bento card</a><a class="btn tonal" href="#/edit/new">' + ic('plus') + 'Type one in</a></div></div>';
   } else if (!list.length) {
     h += '<div class="empty"><p>Nothing matches those filters.</p><button class="btn tonal" data-act="clearfilters">Clear filters</button></div>';
   } else {
     h += '<p class="count">' + list.length + (list.length === total ? '' : ' of ' + total) + ' recipe' + (total === 1 ? '' : 's') + '</p>' +
       '<div class="grid">' + list.map(recipeCard).join('') + '</div>';
   }
-  return h + '<a class="fab" href="#/edit/new">' + ic('plus') + 'New</a>';
+  return h + '<button class="fab" data-act="newmenu">' + ic('plus') + 'New</button>';
 }
 function viewTodo(name) {
   return '<div class="empty"><p>' + esc(name) + ' is coming in the next build.</p></div>';
@@ -646,6 +656,7 @@ function viewEdit(id) {
     (kind === 'methods' ? '' : '<button class="iconbtn sm" data-act="eremove" data-kind="' + kind + '" data-i="' + i + '" aria-label="Remove">' + ic('x') + '</button>') + '</span>';
   const on = d.methods.filter((m) => m.on);
   let h = '<div class="ed">' +
+    (d.cardNotes && d.cardNotes.length ? '<div class="warn"><b>Read from your card — check these:</b><ul>' + d.cardNotes.map((e) => '<li>' + esc(e) + '</li>').join('') + '</ul></div>' : '') +
     (errs.length ? '<div class="warn"><b>Fix these to save:</b><ul>' + errs.map((e) => '<li>' + esc(e) + '</li>').join('') + '</ul></div>' : '') +
     '<div class="panel"><label class="field"><span>Title</span>' + inp('title', d.title, 'e.g. Honey garlic chicken thighs') + '</label>' +
     '<div class="row2"><label class="field"><span>Protein</span><select class="input" id="e-protein" data-f="protein"><option value="">Choose…</option>' +
@@ -706,6 +717,58 @@ async function saveDraft() {
   toast(d.id === 'new' ? 'Recipe added' : 'Saved');
   location.replace('#/recipe/' + encodeURIComponent(id));
 }
+/* ---------- paste a Bento card (#/paste) ---------- */
+function viewPaste() {
+  const err = ui.cardError;
+  return '<div class="ed">' +
+    '<div class="panel"><h2>Paste a Bento card</h2>' +
+      '<p class="help">In your recipe chat, ask for a <b>Bento card</b>, copy the whole card and paste it here. You can check everything before it\'s saved.</p>' +
+      (err ? '<div class="warn">' + esc(err) + '</div>' : '') +
+      '<textarea class="input card-in" id="cardtext" placeholder="=== BENTO RECIPE ===&#10;Title: …&#10;…&#10;=== END ===" spellcheck="false">' + esc(ui.cardText || '') + '</textarea>' +
+      '<div class="line" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn filled" data-act="readcard">' + ic('check') + 'Read card</button>' +
+      '<button class="btn text" data-act="pastecard">Paste from clipboard</button></div></div>' +
+    '<div class="panel"><h2>Set up your recipe chat (once)</h2>' +
+      '<p class="help">In Claude (or any AI chat) you use for recipes, paste this prompt once — into the chat or its project instructions. After that, just say <b>"Bento card"</b> and it answers in the right format.</p>' +
+      '<button class="btn tonal" data-act="copyprompt">' + ic('copy') + 'Copy setup prompt</button>' +
+      '<details class="prompt"><summary>Show the prompt</summary><pre id="cardprompt">' + esc(C.CARD_PROMPT) + '</pre></details></div>' +
+    '</div>';
+}
+function readCard() {
+  const text = ($('#cardtext') || {}).value || '';
+  ui.cardText = text;
+  const { draft, errors } = C.parseCard(text);
+  if (!draft.title && errors.length) { ui.cardError = errors[0]; render(); return; }
+  ui.cardError = '';
+  ui.cardText = '';
+  draft.cardNotes = errors;
+  ui.draft = draft;
+  go('#/edit/new');
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const t = document.createElement('textarea');
+    t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {}
+    t.remove(); return ok;
+  }
+}
+function newSheet() {
+  openSheet('<h2>Add a recipe</h2><div class="optlist">' +
+    '<a class="opt" href="#/paste">' + ic('paste') + '<span><b>Paste a Bento card</b><small>From your recipe chat — fills everything in for you</small></span></a>' +
+    '<a class="opt" href="#/edit/new">' + ic('edit') + '<span><b>Type it in</b><small>Start with a blank recipe</small></span></a></div>' +
+    '<div class="actions"><button class="btn text" data-sact="cancel">Cancel</button></div>', (act) => { if (act === 'cancel') closeSheet(); });
+}
+Object.assign(handlers, {
+  newmenu() { newSheet(); },
+  readcard() { readCard(); },
+  async pastecard() {
+    try { const t = await navigator.clipboard.readText(); if (t) { $('#cardtext').value = t; ui.cardText = t; } else toast('Clipboard is empty'); }
+    catch (e) { toast('Can\'t read the clipboard here — long-press the box and paste'); }
+  },
+  async copyprompt() { toast((await copyText(C.CARD_PROMPT)) ? 'Setup prompt copied' : 'Couldn\'t copy — open "Show the prompt" and copy it'); },
+});
+
 const leaveEdit = () => !ui.draft || !ui.draft.dirty || confirm('Discard your changes?');
 
 Object.assign(handlers, {
@@ -958,8 +1021,11 @@ document.addEventListener('keydown', (e) => {
    the last build in that version (so the top entry's v always === APP_VERSION).
    What's New only pops up when the display version changes; a fresh install records silently.
    ===================================================================== */
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 const PATCH_NOTES = [
+  { v: 6, ver: '1.2', date: '2026-12-03', title: 'Paste a recipe from your AI chat', notes: [
+    'Either of you can now add a recipe from your recipe chat: tap New, then Paste a Bento card. Bento reads the card and opens it filled in so you can check it before saving.',
+    'The setup prompt for your recipe chat now lives in the app (Settings → Recipe AI). Paste it into your chat once, then just say "Bento card".' ] },
   { v: 5, ver: '1.1', date: '2026-12-01', title: 'Batch is now Bento', notes: [
     'New name, new look: the app is now called Bento, with a bento-box icon. Your recipes, cooks, week and shopping list are all exactly where you left them, and the link stays the same.',
     'If you installed it on your phone, the home-screen name and icon can take a day or so to switch over on its own. To switch right away, remove it from the home screen and install it again.' ] },
@@ -1012,6 +1078,8 @@ function viewSettings() {
       '<button class="btn tonal sm" data-act="who">Change</button></div></div>' +
     '<div class="panel"><h2>Look</h2><div class="line"><span class="grow">' + (dark ? 'Dark' : 'Light') + ' theme</span>' +
       '<button class="btn tonal sm" data-act="theme">' + ic(dark ? 'sun' : 'moon') + 'Switch to ' + (dark ? 'light' : 'dark') + '</button></div></div>' +
+    '<div class="panel"><h2>Recipe AI</h2><div class="line"><span class="grow">Turn any recipe into a Bento card in your AI chat, then paste it in.</span>' +
+      '<a class="btn tonal sm" href="#/paste">Set up &amp; paste</a></div></div>' +
     '<div class="panel"><h2>Sync</h2><div class="line"><span class="dot ' + status + '"></span><span class="grow">' + esc(sync) + '</span></div>' +
       '<p class="help" style="margin:8px 0 0">' + esc(where) + '.</p></div>' +
     '<div class="panel"><div class="pn-headrow"><h2>Patch Notes</h2><span class="pn-v">' + esc(APP_DISPLAY) + '</span></div><div class="pn-list pn-list-scroll">' + patchNotesListHTML() + '</div></div>' +
@@ -1035,6 +1103,7 @@ const VIEWS = {
   recipes: viewRecipes,
   recipe: viewRecipe,
   edit: viewEdit,
+  paste: viewPaste,
   week: viewWeek,
   shop: viewShop,
   totry: viewToTry,

@@ -439,7 +439,160 @@
     });
   }
 
+  /** The prompt to paste once into a recipe chat so it answers "Bento card" with a card parseCard can read. */
+  const CARD_PROMPT = [
+    'When I say "Bento card", give me the recipe in exactly this plain-text format, in one code block,',
+    'and nothing else in the block. Rules:',
+    '- Protein: exactly one of chicken, turkey, beef, pork, fish, eggs, plant, other.',
+    '- Method: one or more of air fryer, sous vide, other (comma-separated).',
+    '- Servings: a number = how many lunch portions the recipe as written makes.',
+    '- Cheat sheet: one line per method, "temp · time · short tip". Use °F. Skip a method with no settings.',
+    '- Ingredients: one per line as  qty | unit | name | fresh',
+    '  - qty: a number, fraction (1/2) or mixed (1 1/2); leave blank for "to taste".',
+    '  - unit: lb, oz, g, kg, cup, tbsp, tsp, ml, l, clove, can, or blank for a count (2 | | eggs).',
+    '  - write "fresh" in the 4th column for perishables (raw meat, fish, produce, herbs, dairy);',
+    '    leave it off for pantry items (sauces, spices, oils, rice, canned).',
+    '  - put prep in the name: "garlic, minced".',
+    '- Steps: short numbered steps, one action each, include temps and doneness (e.g. 165°F inside).',
+    '- Source: the original link if there is one, otherwise "none". Creator is optional.',
+    '- Notes: optional, one or two lines (storage, swaps, macros).',
+    '',
+    '=== BENTO RECIPE ===',
+    'Title:',
+    'Protein:',
+    'Method:',
+    'Servings:',
+    'Source:',
+    'Creator:',
+    '',
+    'Cheat sheet:',
+    '- Air fryer: ',
+    '- Sous vide: ',
+    '',
+    'Ingredients:',
+    '- qty | unit | name | fresh',
+    '',
+    'Steps:',
+    '1. ',
+    '',
+    'Notes:',
+    '=== END ===',
+  ].join('\n');
+
+  const lc = (s) => str(s).trim().toLowerCase();
+  function methodId(word) {
+    const w = lc(word).replace(/[\s_-]+/g, '');
+    if (/^air(fry|fryer|fried)?$/.test(w) || w === 'airfryer') return 'airfryer';
+    if (/^sousvide$/.test(w)) return 'sousvide';
+    if (w === 'other') return 'other';
+    return null;
+  }
+  function proteinId(word) {
+    const w = lc(word);
+    if (!w) return '';
+    const hit = PROTEINS.find((p) => p.id === w || lc(p.label) === w);
+    if (hit) return hit.id;
+    if (/^(fish|seafood|salmon|shrimp|tuna|cod)/.test(w)) return 'fish';
+    if (/^(tofu|plant|vegan|vegetarian|tempeh|bean)/.test(w)) return 'plant';
+    if (/^egg/.test(w)) return 'eggs';
+    return null;
+  }
+  /**
+   * A pasted "Bento card" (see CARD_PROMPT) → a new-recipe editor draft, plus problems worth telling the person.
+   * Forgiving: code fences, chatter around the card, the old "BATCH RECIPE" marker, or no markers at all.
+   */
+  function parseCard(text) {
+    const draft = Object.assign(recipeToDraft(null), { id: 'new', tried: false, dirty: true, base: null, servings: '' });
+    const errors = [];
+    let body = str(text).replace(/\r/g, '');
+    const start = body.search(/^=+\s*(BENTO|BATCH)\s+RECIPE\s*=+\s*$/im);
+    if (start >= 0) {
+      body = body.slice(start).replace(/^.*\n?/, '');
+      const end = body.search(/^=+\s*END\s*=+\s*$/im);
+      if (end >= 0) body = body.slice(0, end);
+    }
+    const lines = body.split('\n').map((l) => l.replace(/^```.*$/, '').trimEnd());
+    const methodOrder = [];
+    const turnOn = (id) => { if (id && !methodOrder.includes(id)) methodOrder.push(id); };
+    const cheat = {};
+    const ings = [];
+    const steps = [];
+    const notes = [];
+    let section = '';
+    let sawField = false;
+    const bullet = (l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s?/, '');
+    lines.forEach((raw) => {
+      const line = raw.trim();
+      const head = line.match(/^(title|protein|method|methods|servings|portions|makes|source|link|creator|cheat sheet|ingredients|steps|notes)\s*:\s*(.*)$/i);
+      if (head && !(section === 'steps' && /^\d/.test(line))) {
+        const key = head[1].toLowerCase();
+        const val = head[2].trim();
+        sawField = true;
+        section = '';
+        if (key === 'title') draft.title = val;
+        else if (key === 'protein') {
+          const p = proteinId(val);
+          if (p === null) errors.push('Protein "' + val + '" isn\'t one Bento knows — pick it in the editor.');
+          else draft.protein = p;
+        } else if (key === 'method' || key === 'methods') {
+          val.split(/[,/&+]|\band\b/).map((s) => s.trim()).filter(Boolean).forEach((w) => {
+            const id = methodId(w);
+            if (id) turnOn(id); else errors.push('Method "' + w + '" isn\'t one Bento knows (air fryer, sous vide or other).');
+          });
+        } else if (key === 'servings' || key === 'portions' || key === 'makes') {
+          const m = val.match(/\d+(?:\.\d+)?/);
+          draft.servings = m ? m[0] : '';
+        } else if (key === 'source' || key === 'link') {
+          const m = val.match(/https?:\/\/\S+/i);
+          draft.url = m ? m[0].replace(/[).,]+$/, '') : '';
+        } else if (key === 'creator') draft.creator = val;
+        else if (key === 'cheat sheet') section = 'cheat';
+        else if (key === 'ingredients') section = 'ing';
+        else if (key === 'steps') section = 'steps';
+        else if (key === 'notes') { section = 'notes'; if (val) notes.push(val); }
+        return;
+      }
+      if (!line) return;
+      if (section === 'cheat') {
+        const m = bullet(line).match(/^([^:]+):\s*(.*)$/);
+        if (!m) return;
+        const id = methodId(m[1]);
+        if (!id) { errors.push('Cheat sheet line "' + m[1].trim() + '" isn\'t a method Bento knows.'); return; }
+        const c = { temp: '', time: '', note: [] };
+        m[2].split(/\s*[·•]\s*|\s+\|\s+/).map((s) => s.trim()).filter(Boolean).forEach((part) => {
+          if (!c.temp && /°|\bdeg|\d\s*[fc]\b/i.test(part)) c.temp = part;
+          else if (!c.time && /\d.*\b(min|mins|minutes|h|hr|hrs|hour|hours|sec|s)\b/i.test(part)) c.time = part;
+          else c.note.push(part);
+        });
+        if (c.temp || c.time || c.note.length) { cheat[id] = { temp: c.temp, time: c.time, note: c.note.join(' · ') }; turnOn(id); }
+      } else if (section === 'ing') {
+        const cols = bullet(line).split('|').map((s) => s.trim());
+        if (cols.length >= 3) {
+          if (!cols[2] || /^name$/i.test(cols[2])) return;
+          ings.push({ qty: cols[0], unit: cols[1], name: cols[2], fresh: /fresh/i.test(cols[3] || '') });
+        } else if (cols.join(' ').trim()) ings.push({ qty: '', unit: '', name: cols.join(' ').trim(), fresh: false });
+      } else if (section === 'steps') {
+        const s = bullet(line).trim();
+        if (s) steps.push(s);
+      } else if (section === 'notes') notes.push(line);
+    });
+    if (!sawField || (!draft.title && !ings.length)) {
+      return { draft, errors: ['That doesn\'t look like a Bento card. Copy the whole card, from === BENTO RECIPE === to === END ===.'] };
+    }
+    const methods = METHODS.map((m) => {
+      const c = cheat[m.id] || {};
+      return { id: m.id, on: methodOrder.includes(m.id), temp: c.temp || '', time: c.time || '', note: c.note || '' };
+    });
+    draft.methods = methodOrder.map((id) => methods.find((m) => m.id === id)).concat(methods.filter((m) => !methodOrder.includes(m.id)));
+    if (ings.length) draft.ingredients = ings;
+    if (steps.length) draft.steps = steps;
+    draft.notes = notes.join('\n');
+    if (!draft.servings) draft.servings = '4';
+    return { draft, errors };
+  }
+
   const api = {
+    CARD_PROMPT, parseCard,
     PEOPLE, METHODS, PROTEINS, normalizeState, orderedList, clampScore, asMap,
     scaleFactor, formatQty, normUnit, ingKey, fbKey, buildShopList,
     cookList, recipeStats, cheatLines, filterRecipes, toTryList, validateRecipe,

@@ -1,17 +1,21 @@
-# Batch recipe card
+# Bento recipe card
 
-A standard format for moving a recipe from any chat into Batch.
+A standard format for moving a recipe from any AI chat into Bento (formerly Batch).
 
 1. **Once**, paste the setup prompt below into your recipe chat (or its project instructions).
-2. Whenever you want a recipe added, say **"Batch card"** there. Copy the card it gives you.
-3. Paste the card into the chat that works on Batch. Claude checks it and adds it with `tools/add-recipe.js`.
+   The same prompt is in the app: Settings → Recipe AI → **Copy setup prompt**. `core.js` `CARD_PROMPT` is the source of truth.
+2. Whenever you want a recipe added, say **"Bento card"** there. Copy the card it gives you.
+3. Either paste it **in the app** (New → Paste a Bento card; opens the editor filled in, check and Save),
+   or paste it into the chat that works on Bento, and Claude adds it with `tools/add-recipe.js`.
+
+Old cards that start with `=== BATCH RECIPE ===` still work.
 
 ---
 
 ## Setup prompt (paste once into the recipe chat)
 
 ```
-When I say "Batch card", give me the recipe in exactly this plain-text format, in one code block,
+When I say "Bento card", give me the recipe in exactly this plain-text format, in one code block,
 and nothing else in the block. Rules:
 - Protein: exactly one of chicken, turkey, beef, pork, fish, eggs, plant, other.
 - Method: one or more of air fryer, sous vide, other (comma-separated).
@@ -27,7 +31,7 @@ and nothing else in the block. Rules:
 - Source: the original link if there is one, otherwise "none". Creator is optional.
 - Notes: optional, one or two lines (storage, swaps, macros).
 
-=== BATCH RECIPE ===
+=== BENTO RECIPE ===
 Title:
 Protein:
 Method:
@@ -54,7 +58,7 @@ Notes:
 ## Example card
 
 ```
-=== BATCH RECIPE ===
+=== BENTO RECIPE ===
 Title: Air fryer honey garlic chicken thighs
 Protein: chicken
 Method: air fryer
@@ -83,7 +87,7 @@ Notes: Keeps 4 days in the fridge.
 === END ===
 ```
 
-## How Claude adds a card (for the Batch chat)
+## How Claude adds a card (for the Bento chat)
 
 Map the card to the recipe JSON (see `tools/recipe.example.json`):
 title; protein id; `methods` = { airfryer | sousvide | other: true }; servings;

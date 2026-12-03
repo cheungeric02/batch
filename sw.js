@@ -1,5 +1,5 @@
 /* Batch service worker. Cache number MUST equal APP_VERSION in index.html. */
-const CACHE = 'batch-v5';
+const CACHE = 'batch-v6';
 const SHELL = ['./', 'index.html', 'core.js', 'storeapi.mjs', 'store.mjs', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', (e) => {
